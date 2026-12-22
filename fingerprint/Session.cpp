@@ -2,10 +2,14 @@
  * Copyright (C) 2024 The LineageOS Project
  *
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Modified for the realme GT Neo 3T (RMX3371): drives the stock JIIOV library
+ * through AncDevice and supports its under-display optical sensor.
  */
 
 #include <thread>
 
+#include "AncDevice.h"
 #include "Legacy2Aidl.h"
 #include "Session.h"
 
@@ -123,20 +127,19 @@ ndk::ScopedAStatus Session::resetLockout(const HardwareAuthToken& /*hat*/) {
     return ndk::ScopedAStatus::ok();
 }
 
-ndk::ScopedAStatus Session::onPointerDown(int32_t /*pointerId*/, int32_t /*x*/, int32_t /*y*/,
+ndk::ScopedAStatus Session::onPointerDown(int32_t /*pointerId*/, int32_t x, int32_t y,
                                           float /*minor*/, float /*major*/) {
-    // Not implemented
+    AncDevicePointerDown(x, y);
     return ndk::ScopedAStatus::ok();
 }
 
 ndk::ScopedAStatus Session::onPointerUp(int32_t /*pointerId*/) {
-    // Not implemented
+    AncDevicePointerUp();
     return ndk::ScopedAStatus::ok();
 }
 
 ndk::ScopedAStatus Session::onUiReady() {
-    // TODO: stub
-
+    AncDeviceUiReady();
     return ndk::ScopedAStatus::ok();
 }
 
@@ -171,6 +174,7 @@ ndk::ScopedAStatus Session::onContextChanged(const common::OperationContext& /*c
 }
 
 ndk::ScopedAStatus Session::onPointerCancelWithContext(const PointerContext& /*context*/) {
+    AncDevicePointerUp();
     return ndk::ScopedAStatus::ok();
 }
 
@@ -190,6 +194,7 @@ ndk::ScopedAStatus Session::cancel() {
 }
 
 ndk::ScopedAStatus Session::close() {
+    AncDevicePointerUp();
     mClosed = true;
     mCb->onSessionClosed();
     AIBinder_DeathRecipient_delete(mDeathRecipient);
@@ -355,7 +360,8 @@ void Session::notify(const fingerprint_msg_t* msg) {
             ALOGD("onEnumerate(fid=%d, gid=%d, rem=%d)", msg->data.enumerated.finger.fid,
                   msg->data.enumerated.finger.gid, msg->data.enumerated.remaining_templates);
             static std::vector<int> enrollments;
-            enrollments.push_back(msg->data.enumerated.finger.fid);
+            if (msg->data.enumerated.finger.fid != 0)
+                enrollments.push_back(msg->data.enumerated.finger.fid);
             if (msg->data.enumerated.remaining_templates == 0) {
                 mCb->onEnrollmentsEnumerated(enrollments);
                 enrollments.clear();

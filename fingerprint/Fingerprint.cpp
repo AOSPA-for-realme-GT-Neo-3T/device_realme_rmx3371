@@ -3,9 +3,13 @@
  *               2024 Paranoid Android
  *
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Modified for the realme GT Neo 3T (RMX3371): drives the stock JIIOV library
+ * through AncDevice and supports its under-display optical sensor.
  */
 
 #include "Fingerprint.h"
+#include "AncDevice.h"
 
 #include <android-base/properties.h>
 #include <fingerprint.sysprop.h>
@@ -26,15 +30,20 @@ constexpr char SW_COMPONENT_ID[] = "matchingAlgorithm";
 constexpr char SW_VERSION[] = "vendor/version/revision";
 }  // namespace
 
-static const uint16_t kVersion = HARDWARE_MODULE_API_VERSION(2, 1);
 static Fingerprint* sInstance;
 
 Fingerprint::Fingerprint(std::shared_ptr<FingerprintConfig> config)
     : mConfig(std::move(config)), mDevice(openHal()) {
     sInstance = this;  // keep track of the most recent instance
+    // Nothing works without the library; let init restart the service.
+    CHECK(mDevice != nullptr) << "could not open the fingerprint library";
 
     std::string sensorTypeProp = mConfig->get<std::string>("type");
-    if (sensorTypeProp == "side") {
+    if (sensorTypeProp == "udfps_optical") {
+        mSensorType = FingerprintSensorType::UNDER_DISPLAY_OPTICAL;
+    } else if (sensorTypeProp == "udfps") {
+        mSensorType = FingerprintSensorType::UNDER_DISPLAY_ULTRASONIC;
+    } else if (sensorTypeProp == "side") {
         mSensorType = FingerprintSensorType::POWER_BUTTON;
     } else if (sensorTypeProp == "home") {
         mSensorType = FingerprintSensorType::HOME_BUTTON;
@@ -63,46 +72,8 @@ Fingerprint::~Fingerprint() {
 }
 
 fingerprint_device_t* Fingerprint::openHal() {
-    int err;
-    const hw_module_t* hw_mdl = nullptr;
-    ALOGD("Opening fingerprint hal library...");
-    if (0 != (err = hw_get_module(FINGERPRINT_HARDWARE_MODULE_ID, &hw_mdl))) {
-        ALOGE("Can't open fingerprint HW Module, error: %d", err);
-        return nullptr;
-    }
-
-    if (hw_mdl == nullptr) {
-        ALOGE("No valid fingerprint module");
-        return nullptr;
-    }
-
-    fingerprint_module_t const* module = reinterpret_cast<const fingerprint_module_t*>(hw_mdl);
-    if (module->common.methods->open == nullptr) {
-        ALOGE("No valid open method");
-        return nullptr;
-    }
-
-    hw_device_t* device = nullptr;
-
-    if (0 != (err = module->common.methods->open(hw_mdl, nullptr, &device))) {
-        ALOGE("Can't open fingerprint methods, error: %d", err);
-        return nullptr;
-    }
-
-    if (kVersion != device->version) {
-        // enforce version on new devices because of HIDL@2.1 translation layer
-        ALOGE("Wrong fp version. Expected %d, got %d", kVersion, device->version);
-        return nullptr;
-    }
-
-    fingerprint_device_t* fp_device = reinterpret_cast<fingerprint_device_t*>(device);
-
-    if (0 != (err = fp_device->set_notify(fp_device, Fingerprint::notify))) {
-        ALOGE("Can't register fingerprint module callback, error: %d", err);
-        return nullptr;
-    }
-
-    return fp_device;
+    ALOGD("Opening the JIIOV fingerprint library...");
+    return AncDeviceOpen(Fingerprint::notify);
 }
 
 std::vector<SensorLocation> Fingerprint::getSensorLocations() {

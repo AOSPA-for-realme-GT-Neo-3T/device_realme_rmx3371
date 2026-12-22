@@ -1,0 +1,43 @@
+# Fingerprint (JIIOV under-display sensor)
+
+on post-fs-data
+    # TA files: its own copy of the factory calibration (seeded read-only
+    # from persist) and the templates, served by qsee-supplicant.
+    mkdir /data/vendor/qsee 0700 system system
+    # The library keeps base/calibration.bin here. It also dumps every
+    # fingerprint image to image_*/ when it can: root-owned files in their
+    # place make those mkdirs fail, and the library carries on without.
+    mkdir /data/vendor/fingerprint 0700 system system
+    mkdir /data/vendor/fingerprint/base 0700 system system
+    mkdir /data/vendor/fingerprint/info 0700 system system
+    write /data/vendor/fingerprint/image_raw ""
+    write /data/vendor/fingerprint/image_pre ""
+    write /data/vendor/fingerprint/image_bkg ""
+    write /data/vendor/fingerprint/image_bin ""
+    write /data/vendor/fingerprint/image_tmp ""
+    write /data/vendor/fingerprint/image_apk ""
+    chmod 0400 /data/vendor/fingerprint/image_raw
+    chmod 0400 /data/vendor/fingerprint/image_pre
+    chmod 0400 /data/vendor/fingerprint/image_bkg
+    chmod 0400 /data/vendor/fingerprint/image_bin
+    chmod 0400 /data/vendor/fingerprint/image_tmp
+    chmod 0400 /data/vendor/fingerprint/image_apk
+    start vendor.qsee-supplicant
+
+on boot
+    # Touchscreen gestures while the panel is off: double tap (Power HAL),
+    # finger on the sensor area (fingerprint HAL)
+    chown system system /sys/bus/i2c/devices/13-0038/double_tap_enable
+    chown system system /sys/bus/i2c/devices/13-0038/fod_wake_enable
+    chown system system /sys/kernel/oplus_display/hbm
+    chmod 0660 /sys/kernel/oplus_display/hbm
+    chown system system /sys/devices/platform/fingerprint/netlink_event
+    chmod 0220 /sys/devices/platform/fingerprint/netlink_event
+
+service vendor.qsee-supplicant /vendor/bin/qsee-supplicant --state-dir /data/vendor/qsee --seed /mnt/vendor/persist/fingerprint/jiiov mnt/vendor/persist/fingerprint/jiiov
+    class core
+    user system
+    group system
+    # /dev/teepriv0 (listener registration) needs SYS_ADMIN.
+    capabilities SYS_ADMIN
+    disabled
