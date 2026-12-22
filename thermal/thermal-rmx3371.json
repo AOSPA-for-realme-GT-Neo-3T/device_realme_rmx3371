@@ -1,0 +1,322 @@
+{
+    "Sensors": [
+        {
+            "Name": "cpu0-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu1-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu2-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu3-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu4-top-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu5-top-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu6-top-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu7-top-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu4-bottom-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu5-bottom-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu6-bottom-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cpu7-bottom-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cluster0-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "cluster1-thermal",
+            "Type": "CPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 90,
+                    "Critical": 95,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "gpu-top-thermal",
+            "Type": "GPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 85,
+                    "Critical": 90,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "gpu-bottom-thermal",
+            "Type": "GPU",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 85,
+                    "Critical": 90,
+                    "Shutdown": 110
+                }
+            ]
+        },
+        {
+            "Name": "npu-thermal",
+            "Type": "NPU"
+        },
+        {
+            "Name": "skin-msm-thermal",
+            "Type": "SKIN",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Light": 46,
+                    "Moderate": 48,
+                    "Severe": 51,
+                    "Critical": 54,
+                    "Emergency": 57,
+                    "Shutdown": 65
+                }
+            ]
+        },
+        {
+            "Name": "bq28z610-0",
+            "Type": "BATTERY",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 50,
+                    "Critical": 55,
+                    "Shutdown": 60
+                }
+            ],
+            "Optional": true
+        },
+        {
+            "Name": "conn-thermal",
+            "Type": "USB_PORT",
+            "Throttling": [
+                {
+                    "Type": "Hot",
+                    "Severe": 60,
+                    "Critical": 70
+                }
+            ]
+        },
+        {
+            "Name": "pa-4g-thermal",
+            "Type": "POWER_AMPLIFIER"
+        },
+        {
+            "Name": "pa-4g-5g-thermal",
+            "Type": "POWER_AMPLIFIER"
+        },
+        {
+            "Name": "pa-therm2-thermal",
+            "Type": "POWER_AMPLIFIER"
+        },
+        {
+            "Name": "skin-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "aoss0-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "aoss1-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "wlan-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "video-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "mem-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "q6-hvx-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "camera-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "compute-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "pm8150-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "pm8150b-thermal",
+            "Type": "UNKNOWN"
+        },
+        {
+            "Name": "pm8150l-thermal",
+            "Type": "UNKNOWN"
+        }
+    ],
+    "CoolingDevices": [
+        {
+            "Name": "cpufreq-cpu0",
+            "Type": "CPU"
+        },
+        {
+            "Name": "cpufreq-cpu4",
+            "Type": "CPU"
+        },
+        {
+            "Name": "cpufreq-cpu7",
+            "Type": "CPU"
+        },
+        {
+            "Name": "devfreq-3d00000.gpu",
+            "Type": "GPU"
+        },
+        {
+            "Name": "ath11k_thermal",
+            "Type": "WIFI",
+            "Optional": true
+        }
+    ]
+}
