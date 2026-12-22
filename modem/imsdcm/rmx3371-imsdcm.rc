@@ -1,0 +1,31 @@
+# Userdebug only.
+# - vendor.rmx-imsdcm: single-session mode (compatible with b30-ims.py)
+# - vendor.rmx-imsdcm-auto: supervised lifecycle mode (waits for Jio LTE,
+#   recovers after bearer drop/modem reset, exits cleanly on vendor.rmx-ims-end)
+# Start vendor.rmx-ims-end for a graceful close. Init stop sends SIGKILL.
+service vendor.rmx-imsdcm /vendor/bin/rmx3371-imsdcm --android
+    class late_start
+    user root
+    group root radio
+    capabilities
+    disabled
+    oneshot
+
+service vendor.rmx-imsdcm-auto /vendor/bin/rmx3371-imsdcm --auto
+    class late_start
+    user root
+    group root radio
+    capabilities
+    disabled
+    oneshot
+
+service vendor.rmx-ims-end /vendor/bin/rmx3371-imsdcm --end
+    class late_start
+    user root
+    group root
+    capabilities
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start vendor.rmx-imsdcm-auto
