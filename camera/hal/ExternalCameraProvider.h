@@ -18,7 +18,8 @@
 #define HARDWARE_INTERFACES_CAMERA_PROVIDER_DEFAULT_EXTERNALCAMERAPROVIDER_H_
 
 #include <ExternalCameraUtils.h>
-#include <SimpleThread.h>
+#include <map>
+#include <array>
 #include <aidl/android/hardware/camera/common/CameraDeviceStatus.h>
 #include <aidl/android/hardware/camera/common/VendorTagSection.h>
 #include <aidl/android/hardware/camera/device/ICameraDevice.h>
@@ -46,13 +47,13 @@ using ::aidl::android::hardware::camera::provider::BnCameraProvider;
 using ::aidl::android::hardware::camera::provider::CameraIdAndStreamCombination;
 using ::aidl::android::hardware::camera::provider::ConcurrentCameraIdCombination;
 using ::aidl::android::hardware::camera::provider::ICameraProviderCallback;
-using ::android::hardware::camera::common::helper::SimpleThread;
+
 using ::android::hardware::camera::external::common::ExternalCameraConfig;
 
 class ExternalCameraProvider : public BnCameraProvider {
   public:
     ExternalCameraProvider();
-    ~ExternalCameraProvider() override;
+    ~ExternalCameraProvider() override = default;
     ndk::ScopedAStatus setCallback(
             const std::shared_ptr<ICameraProviderCallback>& in_callback) override;
     ndk::ScopedAStatus getVendorTags(std::vector<VendorTagSection>* _aidl_return) override;
@@ -68,50 +69,10 @@ class ExternalCameraProvider : public BnCameraProvider {
             bool* _aidl_return) override;
 
   private:
-    void addExternalCamera(const char* devName);
-    void deviceAdded(const char* devName);
-    void deviceRemoved(const char* devName);
-    void updateAttachedCameras();
-
-    // A separate thread to monitor '/dev' directory for '/dev/video*' entries
-    // This thread calls back into ExternalCameraProvider when an actionable change is detected.
-    class HotplugThread : public SimpleThread {
-      public:
-        explicit HotplugThread(ExternalCameraProvider* parent);
-        ~HotplugThread() override;
-
-      protected:
-        bool threadLoop() override;
-
-      private:
-        // Returns true if thread initialization succeeded, and false if thread initialization
-        // failed.
-        bool initialize();
-
-        ExternalCameraProvider* mParent = nullptr;
-        const std::unordered_set<std::string> mInternalDevices;
-
-        bool mIsInitialized = false;
-
-        int mINotifyFD = -1;
-        int mWd = -1;
-
-        // struct to wrap mINotifyFD and poll it with timeout
-        struct pollfd mPollFd = {};
-        char mEventBuf[512] = {0};
-    };
-
-    Mutex mLock;
-    std::shared_ptr<ICameraProviderCallback> mCallback = nullptr;
-    std::unordered_map<std::string, CameraDeviceStatus> mCameraStatusMap;  // camera id -> status
-    const ExternalCameraConfig mCfg;
-    std::shared_ptr<HotplugThread> mHotPlugThread;
+    std::array<ExternalCameraConfig,4> cfg;
+    std::map<std::string,std::shared_ptr<ICameraDevice>> devices;
+    Mutex lock;
+    std::shared_ptr<ICameraProviderCallback> callback;
 };
-
-}  // namespace implementation
-}  // namespace provider
-}  // namespace camera
-}  // namespace hardware
-}  // namespace android
-
-#endif  // HARDWARE_INTERFACES_CAMERA_PROVIDER_DEFAULT_EXTERNALCAMERAPROVIDER_H_
+} } } } }
+#endif

@@ -20,6 +20,9 @@
 
 #include "ExternalCameraDeviceSession.h"
 
+#include <array>
+#include <chrono>
+
 #include <Exif.h>
 #include <ExternalCameraOfflineSession.h>
 #include <aidl/android/hardware/camera/device/CameraBlob.h>
@@ -34,6 +37,8 @@
 #include <aidl/android/hardware/graphics/common/Dataspace.h>
 #include <aidlcommonsupport/NativeHandle.h>
 #include <convert.h>
+#include <fcntl.h>
+#include "GpuIsp.h"
 #include <linux/videodev2.h>
 #include <sync/sync.h>
 #include <utils/Trace.h>
@@ -130,7 +135,10 @@ Size ExternalCameraDeviceSession::getMaxThumbResolution() const {
 }
 
 Size ExternalCameraDeviceSession::getMaxJpegResolution() const {
-    Size ret{0, 0};
+    // JPEG also offers the full sensor mode, demosaiced at capture time.
+    unsigned fw, fh;
+    camss::fullJpegSize(camss::mode(mCfg.cameraIdOffset), &fw, &fh);
+    Size ret{static_cast<int32_t>(fw), static_cast<int32_t>(fh)};
     for (auto& fmt : mSupportedFormats) {
         if (fmt.width * fmt.height > ret.width * ret.height) {
             ret = Size{fmt.width, fmt.height};
@@ -145,33 +153,19 @@ bool ExternalCameraDeviceSession::initialize() {
         return true;
     }
 
-    struct v4l2_capability capability;
-    int ret = ioctl(mV4l2Fd.get(), VIDIOC_QUERYCAP, &capability);
-    std::string make, model;
-    if (ret < 0) {
-        ALOGW("%s v4l2 QUERYCAP failed", __FUNCTION__);
-        mExifMake = "Generic UVC webcam";
-        mExifModel = "Generic UVC webcam";
-    } else {
-        // capability.card is UTF-8 encoded
-        char card[32];
-        int j = 0;
-        for (int i = 0; i < 32; i++) {
-            if (capability.card[i] < 128) {
-                card[j++] = capability.card[i];
-            }
-            if (capability.card[i] == '\0') {
-                break;
-            }
-        }
-        if (j == 0 || card[j - 1] != '\0') {
-            mExifMake = "Generic UVC webcam";
-            mExifModel = "Generic UVC webcam";
-        } else {
-            mExifMake = card;
-            mExifModel = card;
-        }
+    if (!mRoute.start(mCfg.cameraIdOffset, mV4l2Fd.get())) {
+        ALOGE("CAMSS route unavailable for %s", mCameraId.c_str());
+        return true;
     }
+    // The rear cameras share the flash LED; the front camera has none.
+    mFlash = camss::FlashControl(mCfg.cameraIdOffset != 1 &&
+                                 camss::FlashLed::instance().available());
+    if (mFlash.hasFlash()) {
+        camss::TorchHub::instance().sessionOpened();
+        mFlashSession = true;
+    }
+    mExifMake = "realme";
+    mExifModel = "RMX3371";
 
     initOutputThread();
     if (mOutputThread == nullptr) {
@@ -221,6 +215,7 @@ void ExternalCameraDeviceSession::initOutputThread() {
     mBufferRequestThread->run();
     mOutputThread = std::make_shared<OutputThread>(/*parent=*/thiz, mCroppingType,
                                                    mCameraCharacteristics, mBufferRequestThread);
+    mOutputThread->route = &mRoute;
 }
 
 void ExternalCameraDeviceSession::closeOutputThread() {
@@ -341,60 +336,8 @@ ScopedAStatus ExternalCameraDeviceSession::configureStreams(
         }
     }
 
-    // Now select a V4L2 format to produce all output streams
-    float desiredAr = (mCroppingType == VERTICAL) ? kMaxAspectRatio : kMinAspectRatio;
-    uint32_t maxDim = 0;
-    for (const auto& stream : in_requestedConfiguration.streams) {
-        float aspectRatio = ASPECT_RATIO(stream);
-        ALOGI("%s: request stream %dx%d", __FUNCTION__, stream.width, stream.height);
-        if ((mCroppingType == VERTICAL && aspectRatio < desiredAr) ||
-            (mCroppingType == HORIZONTAL && aspectRatio > desiredAr)) {
-            desiredAr = aspectRatio;
-        }
-
-        // The dimension that's not cropped
-        uint32_t dim = (mCroppingType == VERTICAL) ? stream.width : stream.height;
-        if (dim > maxDim) {
-            maxDim = dim;
-        }
-    }
-
-    // Find the smallest format that matches the desired aspect ratio and is wide/high enough
-    SupportedV4L2Format v4l2Fmt{.width = 0, .height = 0};
-    for (const auto& fmt : mSupportedFormats) {
-        uint32_t dim = (mCroppingType == VERTICAL) ? fmt.width : fmt.height;
-        if (dim >= maxDim) {
-            float aspectRatio = ASPECT_RATIO(fmt);
-            if (isAspectRatioClose(aspectRatio, desiredAr)) {
-                v4l2Fmt = fmt;
-                // since mSupportedFormats is sorted by width then height, the first matching fmt
-                // will be the smallest one with matching aspect ratio
-                break;
-            }
-        }
-    }
-
-    if (v4l2Fmt.width == 0) {
-        // Cannot find exact good aspect ratio candidate, try to find a close one
-        for (const auto& fmt : mSupportedFormats) {
-            uint32_t dim = (mCroppingType == VERTICAL) ? fmt.width : fmt.height;
-            if (dim >= maxDim) {
-                float aspectRatio = ASPECT_RATIO(fmt);
-                if ((mCroppingType == VERTICAL && aspectRatio < desiredAr) ||
-                    (mCroppingType == HORIZONTAL && aspectRatio > desiredAr)) {
-                    v4l2Fmt = fmt;
-                    break;
-                }
-            }
-        }
-    }
-
-    if (v4l2Fmt.width == 0) {
-        ALOGE("%s: unable to find a resolution matching (%s at least %d, aspect ratio %f)",
-              __FUNCTION__, (mCroppingType == VERTICAL) ? "width" : "height", maxDim, desiredAr);
-        return fromStatus(Status::ILLEGAL_ARGUMENT);
-    }
-
+    // One fixed RAW10 input per sensor. Scale and crop per output in I420.
+    const SupportedV4L2Format& v4l2Fmt = mSupportedFormats.back();
     if (configureV4l2StreamLocked(v4l2Fmt) != 0) {
         ALOGE("V4L configuration failed!, format:%c%c%c%c, w %d, h %d", v4l2Fmt.fourcc & 0xFF,
               (v4l2Fmt.fourcc >> 8) & 0xFF, (v4l2Fmt.fourcc >> 16) & 0xFF,
@@ -419,6 +362,9 @@ ScopedAStatus ExternalCameraDeviceSession::configureStreams(
     }
 
     mBlobBufferSize = blobBufferSize;
+    const auto& sensorMode = camss::mode(mCfg.cameraIdOffset);
+    mOutputThread->fullSize = {static_cast<int32_t>(sensorMode.width),
+                               static_cast<int32_t>(sensorMode.height)};
     status = mOutputThread->allocateIntermediateBuffers(
             v4lSize, mMaxThumbResolution, in_requestedConfiguration.streams, blobBufferSize);
     if (status != Status::OK) {
@@ -476,6 +422,11 @@ ScopedAStatus ExternalCameraDeviceSession::flush() {
         return fromStatus(status);
     }
     mOutputThread->flush();
+    if (mFlash.hasFlash()) {
+        Mutex::Autolock _l(mLock);
+        mFlash.off(systemTime(SYSTEM_TIME_MONOTONIC));
+        camss::FlashLed::instance().set(0);
+    }
     return fromStatus(Status::OK);
 }
 
@@ -518,6 +469,89 @@ ScopedAStatus ExternalCameraDeviceSession::processCaptureRequest(
     }
 
     return fromStatus(s);
+}
+
+// Autofocus.h mirrors the Android AF enums.
+static_assert(static_cast<int>(camss::Autofocus::kModeAuto) == ANDROID_CONTROL_AF_MODE_AUTO &&
+              static_cast<int>(camss::Autofocus::kModeVideo) ==
+                      ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO &&
+              static_cast<int>(camss::Autofocus::kModePicture) ==
+                      ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE &&
+              static_cast<int>(camss::Autofocus::kTriggerStart) == ANDROID_CONTROL_AF_TRIGGER_START &&
+              static_cast<int>(camss::Autofocus::kTriggerCancel) ==
+                      ANDROID_CONTROL_AF_TRIGGER_CANCEL &&
+              static_cast<int>(camss::Autofocus::kPassiveScan) ==
+                      ANDROID_CONTROL_AF_STATE_PASSIVE_SCAN &&
+              static_cast<int>(camss::Autofocus::kPassiveFocused) ==
+                      ANDROID_CONTROL_AF_STATE_PASSIVE_FOCUSED &&
+              static_cast<int>(camss::Autofocus::kActiveScan) == ANDROID_CONTROL_AF_STATE_ACTIVE_SCAN &&
+              static_cast<int>(camss::Autofocus::kFocusedLocked) ==
+                      ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED &&
+              static_cast<int>(camss::Autofocus::kNotFocusedLocked) ==
+                      ANDROID_CONTROL_AF_STATE_NOT_FOCUSED_LOCKED &&
+              static_cast<int>(camss::Autofocus::kPassiveUnfocused) ==
+                      ANDROID_CONTROL_AF_STATE_PASSIVE_UNFOCUSED &&
+              ANDROID_LENS_STATE_MOVING == 1,
+              "Autofocus enums must match Android's");
+// Flash.h mirrors the Android AE and flash enums.
+using FlashEnums = camss::FlashControl;
+static_assert(FlashEnums::kAeOff == ANDROID_CONTROL_AE_MODE_OFF &&
+              FlashEnums::kAeOn == ANDROID_CONTROL_AE_MODE_ON &&
+              FlashEnums::kAeAutoFlash == ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH &&
+              FlashEnums::kAeAlwaysFlash == ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH &&
+              FlashEnums::kFlashOff == ANDROID_FLASH_MODE_OFF &&
+              FlashEnums::kFlashSingle == ANDROID_FLASH_MODE_SINGLE &&
+              FlashEnums::kFlashTorch == ANDROID_FLASH_MODE_TORCH &&
+              FlashEnums::kPrecaptureIdle == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_IDLE &&
+              FlashEnums::kPrecaptureStart == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_START &&
+              FlashEnums::kPrecaptureCancel == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_CANCEL &&
+              FlashEnums::kIntentPreview == ANDROID_CONTROL_CAPTURE_INTENT_PREVIEW &&
+              FlashEnums::kIntentStill == ANDROID_CONTROL_CAPTURE_INTENT_STILL_CAPTURE &&
+              FlashEnums::kAeInactive == ANDROID_CONTROL_AE_STATE_INACTIVE &&
+              FlashEnums::kAeSearching == ANDROID_CONTROL_AE_STATE_SEARCHING &&
+              FlashEnums::kAeConverged == ANDROID_CONTROL_AE_STATE_CONVERGED &&
+              FlashEnums::kAeFlashRequired == ANDROID_CONTROL_AE_STATE_FLASH_REQUIRED &&
+              FlashEnums::kAePrecapture == ANDROID_CONTROL_AE_STATE_PRECAPTURE &&
+              FlashEnums::kFlashUnavailable == ANDROID_FLASH_STATE_UNAVAILABLE &&
+              FlashEnums::kFlashReady == ANDROID_FLASH_STATE_READY &&
+              FlashEnums::kFlashFired == ANDROID_FLASH_STATE_FIRED &&
+              FlashEnums::kFlashPartial == ANDROID_FLASH_STATE_PARTIAL,
+              "Flash enums must match Android's");
+
+// The AE and flash controls in a request's settings.
+static camss::FlashControl::Request flashRequest(const common::V1_0::helper::CameraMetadata& s) {
+    camss::FlashControl::Request r;
+    camera_metadata_ro_entry e = s.find(ANDROID_CONTROL_AE_MODE);
+    if (e.count == 1) r.aeMode = e.data.u8[0];
+    e = s.find(ANDROID_CONTROL_MODE);
+    if (e.count == 1 && e.data.u8[0] == ANDROID_CONTROL_MODE_OFF) r.aeMode = ANDROID_CONTROL_AE_MODE_OFF;
+    e = s.find(ANDROID_FLASH_MODE);
+    if (e.count == 1) r.flashMode = e.data.u8[0];
+    e = s.find(ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER);
+    if (e.count == 1) r.precapture = e.data.u8[0];
+    e = s.find(ANDROID_CONTROL_CAPTURE_INTENT);
+    if (e.count == 1) r.intent = e.data.u8[0];
+    return r;
+}
+
+// The AF controls in a request's settings.
+static camss::AfControl afControl(const common::V1_0::helper::CameraMetadata& s) {
+    camss::AfControl c;
+    camera_metadata_ro_entry e = s.find(ANDROID_CONTROL_AF_MODE);
+    c.mode = e.count == 1 ? e.data.u8[0] : static_cast<uint8_t>(ANDROID_CONTROL_AF_MODE_OFF);
+    e = s.find(ANDROID_CONTROL_MODE);
+    if (e.count == 1 && e.data.u8[0] == ANDROID_CONTROL_MODE_OFF) c.mode = ANDROID_CONTROL_AF_MODE_OFF;
+    e = s.find(ANDROID_CONTROL_AF_TRIGGER);
+    c.trigger = e.count == 1 ? e.data.u8[0] : static_cast<uint8_t>(ANDROID_CONTROL_AF_TRIGGER_IDLE);
+    e = s.find(ANDROID_CONTROL_AF_REGIONS);
+    if (e.count >= 5 && e.data.i32[4] > 0) {
+        c.region = true;
+        c.x0 = e.data.i32[0];
+        c.y0 = e.data.i32[1];
+        c.x1 = e.data.i32[2];
+        c.y1 = e.data.i32[3];
+    }
+    return c;
 }
 
 Status ExternalCameraDeviceSession::processOneCaptureRequest(const CaptureRequest& request) {
@@ -652,6 +686,42 @@ Status ExternalCameraDeviceSession::processOneCaptureRequest(const CaptureReques
     halReq->setting = mLatestReqSetting;
     halReq->frameIn = std::move(frameIn);
     halReq->shutterTs = shutterTs;
+    {
+        // 3A runs here, on the frame just dequeued: the output thread may still
+        // be converting older frames, and AF must judge a frame taken after its
+        // last lens move.
+        auto pattern = mLatestReqSetting.find(ANDROID_SENSOR_TEST_PATTERN_MODE);
+        const bool muted = pattern.count == 1 &&
+                           pattern.data.i32[0] != ANDROID_SENSOR_TEST_PATTERN_MODE_OFF;
+        uint8_t* raw = nullptr;
+        size_t rawSize = 0;
+        if (muted || halReq->frameIn->getData(&raw, &rawSize) != 0) raw = nullptr;
+        const camss::AfReport af =
+                mRoute.process(afControl(mLatestReqSetting), raw, rawSize, shutterTs);
+        // Flash and AE state for this frame (the LED change applies to later frames).
+        camss::FlashControl::Frame ff;
+        ff.endNs = raw ? shutterTs : 0;
+        ff.exposureNs = mRoute.exposureNs();
+        ff.nowNs = systemTime(SYSTEM_TIME_MONOTONIC);
+        ff.aeStable = mRoute.meteringSettled();
+        ff.need = mRoute.exposureNeed();
+        const camss::FlashControl::Request fr = flashRequest(mLatestReqSetting);
+        const int ledBefore = mFlash.led();
+        const camss::FlashControl::Decision fl = mFlash.step(fr, ff);
+        if (fl.led != ledBefore && !camss::FlashLed::instance().set(fl.led))
+            ALOGW("Flash LED write %d failed: %s", fl.led, strerror(errno));
+        if (fl.event)
+            ALOGI("Flash: %s (frame %d, AE mode %u, AE state %u, flash state %u, %u lit frames, "
+                  "need %.2f, dark %d)", fl.event, request.frameNumber,
+                  static_cast<unsigned>(fr.aeMode), static_cast<unsigned>(fl.aeState),
+                  static_cast<unsigned>(fl.flashState), fl.litFrames, ff.need,
+                  mFlash.dark() ? 1 : 0);
+        halReq->ae.state = fl.aeState;
+        halReq->ae.flashState = fl.flashState;
+        halReq->af.state = af.state;
+        halReq->af.lensState = af.lensState;
+        halReq->af.focusDistance = af.diopters;
+    }
     halReq->buffers.resize(numOutputBufs);
     for (size_t i = 0; i < numOutputBufs; i++) {
         HalStreamBuffer& halBuf = halReq->buffers[i];
@@ -662,6 +732,7 @@ Status ExternalCameraDeviceSession::processOneCaptureRequest(const CaptureReques
         halBuf.height = stream.height;
         halBuf.format = stream.format;
         halBuf.usage = stream.usage;
+        halBuf.dataSpace = stream.dataSpace;
         halBuf.bufPtr = nullptr;  // threadloop will request buffer from cameraservice
         halBuf.acquireFence = 0;  // threadloop will request fence from cameraservice
         halBuf.fenceTimeout = false;
@@ -815,6 +886,7 @@ Status ExternalCameraDeviceSession::switchToOffline(
         offlineReqs[i] = std::make_shared<HalRequest>();
         offlineReqs[i]->frameNumber = v4lReq->frameNumber;
         offlineReqs[i]->setting = v4lReq->setting;
+        offlineReqs[i]->ae = v4lReq->ae;
         offlineReqs[i]->shutterTs = v4lReq->shutterTs;
         offlineReqs[i]->buffers = v4lReq->buffers;
         std::shared_ptr<V4L2Frame> v4l2Frame(static_cast<V4L2Frame*>(v4lReq->frameIn.get()));
@@ -839,16 +911,10 @@ Status ExternalCameraDeviceSession::switchToOffline(
 
     fillOfflineSessionInfo(offlineStreams, offlineReqs, circulatingBuffers, info);
     // create the offline session object
-    bool afTrigger;
-    {
-        std::lock_guard<std::mutex> _lk(mAfTriggerLock);
-        afTrigger = mAfTrigger;
-    }
-
     std::shared_ptr<ExternalCameraOfflineSession> sessionImpl =
             ndk::SharedRefBase::make<ExternalCameraOfflineSession>(
                     mCroppingType, mCameraCharacteristics, mCameraId, mExifMake, mExifModel,
-                    mBlobBufferSize, afTrigger, streamInfos, offlineReqs, circulatingBuffers);
+                    mBlobBufferSize, streamInfos, offlineReqs, circulatingBuffers);
 
     bool initFailed = sessionImpl->initialize();
     if (initFailed) {
@@ -918,8 +984,6 @@ status_t ExternalCameraDeviceSession::initDefaultRequests() {
     const uint8_t aePrecaptureTrigger = ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_IDLE;
     UPDATE(md, ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER, &aePrecaptureTrigger, 1);
 
-    const uint8_t afMode = ANDROID_CONTROL_AF_MODE_AUTO;
-    UPDATE(md, ANDROID_CONTROL_AF_MODE, &afMode, 1);
 
     const uint8_t afTrigger = ANDROID_CONTROL_AF_TRIGGER_IDLE;
     UPDATE(md, ANDROID_CONTROL_AF_TRIGGER, &afTrigger, 1);
@@ -957,6 +1021,9 @@ status_t ExternalCameraDeviceSession::initDefaultRequests() {
 
     const uint8_t hotpixelMode = ANDROID_STATISTICS_HOT_PIXEL_MAP_MODE_OFF;
     UPDATE(md, ANDROID_STATISTICS_HOT_PIXEL_MAP_MODE, &hotpixelMode, 1);
+
+    const float zoomRatio = 1.0f;
+    UPDATE(md, ANDROID_CONTROL_ZOOM_RATIO, &zoomRatio, 1);
 
     bool support30Fps = false;
     int32_t maxFps = std::numeric_limits<int32_t>::min();
@@ -1007,6 +1074,15 @@ status_t ExternalCameraDeviceSession::initDefaultRequests() {
                 continue;
         }
         UPDATE(mdCopy, ANDROID_CONTROL_CAPTURE_INTENT, &intent, 1);
+        // With a lens: continuous picture AF, or video AF for recording.
+        uint8_t afMode = ANDROID_CONTROL_AF_MODE_OFF;
+        if (camss::hasFocusLens(mCfg.cameraIdOffset)) {
+            afMode = (type == RequestTemplate::VIDEO_RECORD ||
+                      type == RequestTemplate::VIDEO_SNAPSHOT)
+                             ? ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                             : ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE;
+        }
+        UPDATE(mdCopy, ANDROID_CONTROL_AF_MODE, &afMode, 1);
         camera_metadata_t* mdPtr = mdCopy.release();
         uint8_t* rawMd = reinterpret_cast<uint8_t*>(mdPtr);
         CameraMetadata aidlMd;
@@ -1018,36 +1094,17 @@ status_t ExternalCameraDeviceSession::initDefaultRequests() {
 }
 
 status_t ExternalCameraDeviceSession::fillCaptureResult(common::V1_0::helper::CameraMetadata& md,
-                                                        nsecs_t timestamp) {
-    bool afTrigger = false;
-    {
-        std::lock_guard<std::mutex> lk(mAfTriggerLock);
-        afTrigger = mAfTrigger;
-        if (md.exists(ANDROID_CONTROL_AF_TRIGGER)) {
-            camera_metadata_entry entry = md.find(ANDROID_CONTROL_AF_TRIGGER);
-            if (entry.data.u8[0] == ANDROID_CONTROL_AF_TRIGGER_START) {
-                mAfTrigger = afTrigger = true;
-            } else if (entry.data.u8[0] == ANDROID_CONTROL_AF_TRIGGER_CANCEL) {
-                mAfTrigger = afTrigger = false;
-            }
-        }
-    }
-
-    // For USB camera, the USB camera handles everything and we don't have control
-    // over AF. We only simply fake the AF metadata based on the request
-    // received here.
-    uint8_t afState;
-    if (afTrigger) {
-        afState = ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED;
-    } else {
-        afState = ANDROID_CONTROL_AF_STATE_INACTIVE;
-    }
-    UPDATE(md, ANDROID_CONTROL_AF_STATE, &afState, 1);
-
+        nsecs_t timestamp, const AeResult& ae, const AfResult& af) {
     camera_metadata_ro_entry activeArraySize =
             mCameraCharacteristics.find(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+    camera_metadata_ro_entry focal =
+            mCameraCharacteristics.find(ANDROID_LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+    if (focal.count) md.update(ANDROID_LENS_FOCAL_LENGTH, focal.data.f, 1);
+    camera_metadata_ro_entry aperture =
+            mCameraCharacteristics.find(ANDROID_LENS_INFO_AVAILABLE_APERTURES);
+    if (aperture.count) md.update(ANDROID_LENS_APERTURE, aperture.data.f, 1);
 
-    return fillCaptureResultCommon(md, timestamp, activeArraySize);
+    return fillCaptureResultCommon(md, timestamp, activeArraySize, ae, af);
 }
 
 int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Format& v4l2Fmt,
@@ -1059,55 +1116,13 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
         return ret;
     }
 
-    // VIDIOC_S_FMT w/h/fmt
-    v4l2_format fmt;
-    fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    fmt.fmt.pix.width = v4l2Fmt.width;
-    fmt.fmt.pix.height = v4l2Fmt.height;
-    fmt.fmt.pix.pixelformat = v4l2Fmt.fourcc;
-
-    {
-        int numAttempt = 0;
-        do {
-            ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_S_FMT, &fmt));
-            if (numAttempt == MAX_RETRY) {
-                break;
-            }
-            numAttempt++;
-            if (ret < 0) {
-                ALOGW("%s: VIDIOC_S_FMT failed, wait 33ms and try again", __FUNCTION__);
-                usleep(IOCTL_RETRY_SLEEP_US);  // sleep and try again
-            }
-        } while (ret < 0);
-        if (ret < 0) {
-            ALOGE("%s: S_FMT ioctl failed: %s", __FUNCTION__, strerror(errno));
-            return -errno;
-        }
-    }
-
-    if (v4l2Fmt.width != fmt.fmt.pix.width || v4l2Fmt.height != fmt.fmt.pix.height ||
-        v4l2Fmt.fourcc != fmt.fmt.pix.pixelformat) {
-        ALOGE("%s: S_FMT expect %c%c%c%c %dx%d, got %c%c%c%c %dx%d instead!", __FUNCTION__,
-              v4l2Fmt.fourcc & 0xFF, (v4l2Fmt.fourcc >> 8) & 0xFF, (v4l2Fmt.fourcc >> 16) & 0xFF,
-              (v4l2Fmt.fourcc >> 24) & 0xFF, v4l2Fmt.width, v4l2Fmt.height,
-              fmt.fmt.pix.pixelformat & 0xFF, (fmt.fmt.pix.pixelformat >> 8) & 0xFF,
-              (fmt.fmt.pix.pixelformat >> 16) & 0xFF, (fmt.fmt.pix.pixelformat >> 24) & 0xFF,
-              fmt.fmt.pix.width, fmt.fmt.pix.height);
+    const auto& m = camss::mode(mCfg.cameraIdOffset);
+    v4l2_format fmt{};
+    if (v4l2Fmt.fourcc != m.fourcc || !camss::format(mV4l2Fd.get(), m, &fmt)) {
+        ALOGE("CAMSS packed format or stride mismatch for %s", mCameraId.c_str());
         return -EINVAL;
     }
-
-    uint32_t bufferSize = fmt.fmt.pix.sizeimage;
-    ALOGI("%s: V4L2 buffer size is %d", __FUNCTION__, bufferSize);
-    uint32_t expectedMaxBufferSize = kMaxBytesPerPixel * fmt.fmt.pix.width * fmt.fmt.pix.height;
-    if (bufferSize == 0) {
-        ALOGE("%s: Invalid V4L2 buffer size = 0", __FUNCTION__);
-        return -EINVAL;
-    } else if (bufferSize > expectedMaxBufferSize) {
-        ALOGW("%s: V4L2 buffer size: %u, larger than maximum size: %u, clamping to %u",
-              __FUNCTION__, bufferSize, expectedMaxBufferSize, expectedMaxBufferSize);
-        bufferSize = expectedMaxBufferSize;
-    }
-    mMaxV4L2BufferSize = bufferSize;
+    mMaxV4L2BufferSize = fmt.fmt.pix_mp.plane_fmt[0].sizeimage;
 
     const double kDefaultFps = 30.0;
     double fps = std::numeric_limits<double>::max();
@@ -1131,12 +1146,8 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
         }
     }
 
-    int fpsRet = setV4l2FpsLocked(fps);
-    if (fpsRet != 0 && fpsRet != -EINVAL) {
-        ALOGE("%s: set fps failed: %s", __FUNCTION__, strerror(fpsRet));
-        return fpsRet;
-    }
-
+    // CAMSS has no UVC S_PARM interface. Pace output using sensor timestamps.
+    mV4l2StreamingFps = fps;
     uint32_t v4lBufferCount = (fps >= kDefaultFps) ? mCfg.numVideoBuffers : mCfg.numStillBuffers;
 
     // Double the max lag in theory.
@@ -1146,7 +1157,7 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
 
     // VIDIOC_REQBUFS: create buffers
     v4l2_requestbuffers req_buffers{};
-    req_buffers.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    req_buffers.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
     req_buffers.memory = V4L2_MEMORY_MMAP;
     req_buffers.count = v4lBufferCount;
     if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_REQBUFS, &req_buffers)) < 0) {
@@ -1164,14 +1175,26 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
     // VIDIOC_QUERYBUF:  get buffer offset in the V4L2 fd
     // VIDIOC_QBUF: send buffer to driver
     mV4L2BufferCount = req_buffers.count;
+    mV4l2Dmabufs.clear();
     for (uint32_t i = 0; i < req_buffers.count; i++) {
-        v4l2_buffer buffer = {
-                .index = i, .type = V4L2_BUF_TYPE_VIDEO_CAPTURE, .memory = V4L2_MEMORY_MMAP};
+        camss::Buffer buffer(i);
 
         if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QUERYBUF, &buffer)) < 0) {
             ALOGE("%s: QUERYBUF %d failed: %s", __FUNCTION__, i, strerror(errno));
             return -errno;
         }
+
+        // The buffer as a dma-buf, so that the GPU preview reads frames in place.
+        v4l2_exportbuffer expbuf{};
+        expbuf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+        expbuf.index = i;
+        expbuf.plane = 0;
+        expbuf.flags = O_RDWR | O_CLOEXEC;
+        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_EXPBUF, &expbuf)) < 0) {
+            if (i == 0) ALOGW("%s: EXPBUF failed: %s", __FUNCTION__, strerror(errno));
+            expbuf.fd = -1;
+        }
+        mV4l2Dmabufs.emplace_back(expbuf.fd);
 
         if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer)) < 0) {
             ALOGE("%s: QBUF %d failed: %s", __FUNCTION__, i, strerror(errno));
@@ -1181,32 +1204,35 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
 
     {
         // VIDIOC_STREAMON: start streaming
-        v4l2_buf_type capture_type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-        int numAttempt = 0;
-        do {
-            ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_STREAMON, &capture_type));
-            if (numAttempt == MAX_RETRY) {
-                break;
+        v4l2_buf_type capture_type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+        // The OV drivers already retry timed-out identity reads. Another
+        // STREAMON would also replay power sequencing and register writes.
+        const bool omni = mCfg.cameraIdOffset == 2 || mCfg.cameraIdOffset == 3;
+        for (int attempt = 0; ; ++attempt) {
+            if (omni) {
+                ret = ioctl(mV4l2Fd.get(), VIDIOC_STREAMON, &capture_type);
+            } else {
+                ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_STREAMON, &capture_type));
             }
-            numAttempt++;
-            if (ret < 0) {
-                ALOGW("%s: VIDIOC_STREAMON failed, wait 33ms and try again", __FUNCTION__);
-                usleep(IOCTL_RETRY_SLEEP_US);  // sleep 100 ms and try again
+            if (ret >= 0) break;
+            const int error = errno;
+            if (omni || attempt == MAX_RETRY) {
+                ALOGE("%s: VIDIOC_STREAMON ioctl failed for %serrno=%d",
+                      __FUNCTION__, m.sensor, error);
+                return -error;
             }
-        } while (ret < 0);
-
-        if (ret < 0) {
-            ALOGE("%s: VIDIOC_STREAMON ioctl failed: %s", __FUNCTION__, strerror(errno));
-            return -errno;
+            ALOGW("%s: VIDIOC_STREAMON failed, retrying after 33 ms", __FUNCTION__);
+            usleep(IOCTL_RETRY_SLEEP_US);
         }
     }
 
+    mV4l2Streaming = true;
     // Swallow first few frames after streamOn to account for bad frames from some devices
     for (int i = 0; i < kBadFramesAfterStreamOn; i++) {
-        v4l2_buffer buffer{};
-        buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        camss::Buffer buffer;
+        buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
         buffer.memory = V4L2_MEMORY_MMAP;
-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_DQBUF, &buffer)) < 0) {
+        if (camss::dequeue(mV4l2Fd.get(), &buffer) < 0) {
             ALOGE("%s: DQBUF fails: %s", __FUNCTION__, strerror(errno));
             return -errno;
         }
@@ -1219,7 +1245,6 @@ int ExternalCameraDeviceSession::configureV4l2StreamLocked(const SupportedV4L2Fo
 
     ALOGI("%s: start V4L2 streaming %dx%d@%ffps", __FUNCTION__, v4l2Fmt.width, v4l2Fmt.height, fps);
     mV4l2StreamingFmt = v4l2Fmt;
-    mV4l2Streaming = true;
     return OK;
 }
 
@@ -1242,12 +1267,12 @@ std::unique_ptr<V4L2Frame> ExternalCameraDeviceSession::dequeueV4l2FrameLocked(n
     }
 
     uint64_t lagNs = 0;
-    v4l2_buffer buffer{};
+    camss::Buffer buffer;
     do {
         ATRACE_BEGIN("VIDIOC_DQBUF");
-        buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
         buffer.memory = V4L2_MEMORY_MMAP;
-        if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_DQBUF, &buffer)) < 0) {
+        if (camss::dequeue(mV4l2Fd.get(), &buffer) < 0) {
             ALOGE("%s: DQBUF fails: %s", __FUNCTION__, strerror(errno));
             return ret;
         }
@@ -1258,14 +1283,11 @@ std::unique_ptr<V4L2Frame> ExternalCameraDeviceSession::dequeueV4l2FrameLocked(n
             return ret;
         }
 
-        if (buffer.flags & V4L2_BUF_FLAG_ERROR) {
-            ALOGE("%s: v4l2 buf error! buf flag 0x%x", __FUNCTION__, buffer.flags);
-            // TODO: try to dequeue again
-        }
-
-        if (buffer.bytesused > mMaxV4L2BufferSize) {
-            ALOGE("%s: v4l2 buffer bytes used: %u maximum %u", __FUNCTION__, buffer.bytesused,
-                  mMaxV4L2BufferSize);
+        if ((buffer.flags & V4L2_BUF_FLAG_ERROR) || buffer.length != 1 ||
+            buffer.plane.data_offset || buffer.plane.bytesused != mMaxV4L2BufferSize ||
+            buffer.plane.bytesused > buffer.plane.length) {
+            ALOGE("Invalid CAMSS frame index=%u bytes=%u", buffer.index, buffer.plane.bytesused);
+            ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer);
             return ret;
         }
 
@@ -1303,22 +1325,32 @@ std::unique_ptr<V4L2Frame> ExternalCameraDeviceSession::dequeueV4l2FrameLocked(n
         }
     } while (lagNs > mMaxLagNs);
 
+    // Report one accepted RAW buffer per configuration, without saving pixels.
+    if (mFirstRequest) {
+        ALOGI("RMX first RAW buffer camera=%s sensor=%sbytes=%u",
+              mCameraId.c_str(), camss::mode(mCfg.cameraIdOffset).sensor,
+              buffer.plane.bytesused);
+    }
+
     {
         std::lock_guard<std::mutex> lk(mV4l2BufferLock);
         mNumDequeuedV4l2Buffers++;
     }
 
-    return std::make_unique<V4L2Frame>(mV4l2StreamingFmt.width, mV4l2StreamingFmt.height,
-                                       mV4l2StreamingFmt.fourcc, buffer.index, mV4l2Fd.get(),
-                                       buffer.bytesused, buffer.m.offset);
+    auto frame = std::make_unique<V4L2Frame>(mV4l2StreamingFmt.width, mV4l2StreamingFmt.height,
+                                             mV4l2StreamingFmt.fourcc, buffer.index,
+                                             mV4l2Fd.get(), buffer.plane.bytesused,
+                                             buffer.plane.m.mem_offset);
+    if (buffer.index < mV4l2Dmabufs.size()) frame->mDmabuf = mV4l2Dmabufs[buffer.index].get();
+    return frame;
 }
 
 void ExternalCameraDeviceSession::enqueueV4l2Frame(const std::shared_ptr<V4L2Frame>& frame) {
     ATRACE_CALL();
     frame->unmap();
     ATRACE_BEGIN("VIDIOC_QBUF");
-    v4l2_buffer buffer{};
-    buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    camss::Buffer buffer;
+    buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
     buffer.memory = V4L2_MEMORY_MMAP;
     buffer.index = frame->mBufferIndex;
     if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_QBUF, &buffer)) < 0) {
@@ -1381,6 +1413,15 @@ bool ExternalCameraDeviceSession::isSupported(
             return false;
     }
 
+    if (fmt == PixelFormat::BLOB) {
+        // Still captures may use the full sensor mode (see createJpegLocked).
+        unsigned fw, fh;
+        camss::fullJpegSize(camss::mode(devCfg.cameraIdOffset), &fw, &fh);
+        if (width == fw && height == fh) {
+            return true;
+        }
+    }
+
     // Assume we can convert any V4L2 format to any of supported output format for now, i.e.
     // ignoring v4l2Fmt.fourcc for now. Might need more subtle check if we support more v4l format
     // in the futrue.
@@ -1429,6 +1470,11 @@ void ExternalCameraDeviceSession::closeImpl() {
         v4l2StreamOffLocked();
         ALOGV("%s: closing V4L2 camera FD %d", __FUNCTION__, mV4l2Fd.get());
         mV4l2Fd.reset();
+        mRoute.reset();
+        if (mFlashSession) {
+            camss::TorchHub::instance().sessionClosed();  // LED off
+            mFlashSession = false;
+        }
         mClosed = true;
     }
 }
@@ -1459,15 +1505,19 @@ int ExternalCameraDeviceSession::v4l2StreamOffLocked() {
     mV4L2BufferCount = 0;
 
     // VIDIOC_STREAMOFF
-    v4l2_buf_type capture_type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    v4l2_buf_type capture_type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
     if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_STREAMOFF, &capture_type)) < 0) {
         ALOGE("%s: STREAMOFF failed: %s", __FUNCTION__, strerror(errno));
         return -errno;
     }
 
+    // The GPU's imports and the dma-bufs go before the buffers are freed.
+    camss::GpuIsp::instance().releaseImports();
+    mV4l2Dmabufs.clear();
+
     // VIDIOC_REQBUFS: clear buffers
     v4l2_requestbuffers req_buffers{};
-    req_buffers.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    req_buffers.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
     req_buffers.memory = V4L2_MEMORY_MMAP;
     req_buffers.count = 0;
     if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_REQBUFS, &req_buffers)) < 0) {
@@ -1477,43 +1527,6 @@ int ExternalCameraDeviceSession::v4l2StreamOffLocked() {
 
     mV4l2Streaming = false;
     return OK;
-}
-
-int ExternalCameraDeviceSession::setV4l2FpsLocked(double fps) {
-    // VIDIOC_G_PARM/VIDIOC_S_PARM: set fps
-    v4l2_streamparm streamparm = {.type = V4L2_BUF_TYPE_VIDEO_CAPTURE};
-    // The following line checks that the driver knows about framerate get/set.
-    int ret = TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_G_PARM, &streamparm));
-    if (ret != 0) {
-        if (errno == -EINVAL) {
-            ALOGW("%s: device does not support VIDIOC_G_PARM", __FUNCTION__);
-        }
-        return -errno;
-    }
-    // Now check if the device is able to accept a capture framerate set.
-    if (!(streamparm.parm.capture.capability & V4L2_CAP_TIMEPERFRAME)) {
-        ALOGW("%s: device does not support V4L2_CAP_TIMEPERFRAME", __FUNCTION__);
-        return -EINVAL;
-    }
-
-    // fps is float, approximate by a fraction.
-    const int kFrameRatePrecision = 10000;
-    streamparm.parm.capture.timeperframe.numerator = kFrameRatePrecision;
-    streamparm.parm.capture.timeperframe.denominator = (fps * kFrameRatePrecision);
-
-    if (TEMP_FAILURE_RETRY(ioctl(mV4l2Fd.get(), VIDIOC_S_PARM, &streamparm)) < 0) {
-        ALOGE("%s: failed to set framerate to %f: %s", __FUNCTION__, fps, strerror(errno));
-        return -1;
-    }
-
-    double retFps = streamparm.parm.capture.timeperframe.denominator /
-                    static_cast<double>(streamparm.parm.capture.timeperframe.numerator);
-    if (std::fabs(fps - retFps) > 1.0) {
-        ALOGE("%s: expect fps %f, got %f instead", __FUNCTION__, fps, retFps);
-        return -1;
-    }
-    mV4l2StreamingFps = fps;
-    return 0;
 }
 
 void ExternalCameraDeviceSession::cleanupInflightFences(std::vector<int>& allFences,
@@ -1603,13 +1616,7 @@ int ExternalCameraDeviceSession::waitForV4L2BufferReturnLocked(std::unique_lock<
     return 0;
 }
 
-bool ExternalCameraDeviceSession::supportOfflineLocked(int32_t streamId) {
-    const Stream& stream = mStreamMap[streamId];
-    if (stream.format == PixelFormat::BLOB &&
-        static_cast<int32_t>(stream.dataSpace) == static_cast<int32_t>(Dataspace::JFIF)) {
-        return true;
-    }
-    // TODO: support YUV output stream?
+bool ExternalCameraDeviceSession::supportOfflineLocked(int32_t) {
     return false;
 }
 
@@ -1828,7 +1835,7 @@ Status ExternalCameraDeviceSession::processCaptureResult(std::shared_ptr<HalRequ
     }
 
     // Fill capture result metadata
-    fillCaptureResult(req->setting, req->shutterTs);
+    fillCaptureResult(req->setting, req->shutterTs, req->ae, req->af);
     const camera_metadata_t* rawResult = req->setting.getAndLock();
     convertToAidl(rawResult, &result.result);
     req->setting.unlock(rawResult);
@@ -2208,8 +2215,9 @@ Status ExternalCameraDeviceSession::OutputThread::allocateIntermediateBuffers(
     // Allocating scaled buffers
     for (const auto& stream : streams) {
         Size sz = {stream.width, stream.height};
-        if (sz == v4lSize) {
-            continue;  // Don't need an intermediate buffer same size as v4lBuffer
+        // Also at the frame's own size: with digital zoom that output is scaled too.
+        if (sz.width > v4lSize.width || sz.height > v4lSize.height) {
+            continue;  // Full-size JPEG: taken from mFullFrame without scaling
         }
         if (mIntermediateBuffers.count(sz) == 0) {
             // Create new intermediate buffer
@@ -2240,6 +2248,25 @@ Status ExternalCameraDeviceSession::OutputThread::allocateIntermediateBuffers(
             it++;
         } else {
             it = mIntermediateBuffers.erase(it);
+        }
+    }
+
+    // Sensor-size frame for full-size JPEGs, only while such a stream is configured.
+    bool needFull = false;
+    for (const auto& stream : streams) {
+        needFull |= stream.format == PixelFormat::BLOB &&
+                    (stream.width > v4lSize.width || stream.height > v4lSize.height);
+    }
+    if (!needFull || fullSize.width <= 0 || fullSize.height <= 0) {
+        mFullFrame.reset();
+    } else if (mFullFrame == nullptr || mFullFrame->mWidth != fullSize.width ||
+               mFullFrame->mHeight != fullSize.height) {
+        mFullFrame = std::make_shared<AllocatedFrame>(fullSize.width, fullSize.height);
+        if (mFullFrame->allocate() != 0) {
+            ALOGE("%s: allocating full-size frame %dx%d failed!", __FUNCTION__, fullSize.width,
+                  fullSize.height);
+            mFullFrame.reset();
+            return Status::INTERNAL_ERROR;
         }
     }
 
@@ -2384,12 +2411,80 @@ void ExternalCameraDeviceSession::OutputThread::signalRequestDone() {
     mRequestDoneCond.notify_one();
 }
 
+namespace {
+// The camera pipeline produces full-range (JFIF) YUV, which is what JPEG and
+// YUV_420_888 readers expect. Outputs with no full-range dataspace (preview and
+// encoder surfaces use UNKNOWN) are given the limited range the display and
+// video encoders assume, as before.
+bool isFullRangeOutput(const HalStreamBuffer& buf) {
+    const int32_t ds = static_cast<int32_t>(buf.dataSpace);
+    constexpr int32_t kRangeMask = 7 << 27, kRangeFull = 1 << 27, kLegacyJfif = 0x101;
+    return ds == kLegacyJfif || (ds & kRangeMask) == kRangeFull;
+}
+
+// Builds a limited-range I420 copy in cached scratch memory. Reading the
+// gralloc output back (it is mapped uncached) made a pass over it ~4x slower
+// than the whole preview pipeline, so the conversion happens before it.
+YCbCrLayout limitedRangeCopy(const YCbCrLayout& in, int width, int height) {
+    static const auto kLut = [] {
+        std::array<std::array<uint8_t, 256>, 2> t{};
+        for (int v = 0; v < 256; ++v) {
+            t[0][v] = static_cast<uint8_t>(16 + (v * 219 + 127) / 255);
+            const int c = (v - 128) * 224;
+            t[1][v] = static_cast<uint8_t>(128 + (c + (c >= 0 ? 127 : -127)) / 255);
+        }
+        return t;
+    }();
+    thread_local std::vector<uint8_t> buf;
+    const size_t w = static_cast<size_t>(width), h = static_cast<size_t>(height);
+    const size_t cw = (w + 1) / 2, ch = (h + 1) / 2;
+    buf.resize(w * h + 2 * cw * ch);
+    uint8_t* y = buf.data();
+    uint8_t* u = y + w * h;
+    uint8_t* v = u + cw * ch;
+    const auto* sy = static_cast<const uint8_t*>(in.y);
+    for (size_t r = 0; r < h; ++r) {
+        const uint8_t* src = sy + r * in.yStride;
+        uint8_t* dst = y + r * w;
+        for (size_t c = 0; c < w; ++c) dst[c] = kLut[0][src[c]];
+    }
+    const size_t step = in.chromaStep ? in.chromaStep : 1;
+    const auto* scb = static_cast<const uint8_t*>(in.cb);
+    const auto* scr = static_cast<const uint8_t*>(in.cr);
+    for (size_t r = 0; r < ch; ++r) {
+        for (size_t c = 0; c < cw; ++c) {
+            u[r * cw + c] = kLut[1][scb[r * in.cStride + c * step]];
+            v[r * cw + c] = kLut[1][scr[r * in.cStride + c * step]];
+        }
+    }
+    YCbCrLayout out{};
+    out.y = y;
+    out.cb = u;
+    out.cr = v;
+    out.yStride = static_cast<uint32_t>(w);
+    out.cStride = static_cast<uint32_t>(cw);
+    out.chromaStep = 1;
+    return out;
+}
+}  // namespace
+
+namespace {
+// The centred w/zoom x h/zoom part of a w x h image, even-aligned (zoom <= 1: all of it).
+IMapper::Rect zoomRect(int32_t w, int32_t h, float zoom) {
+    if (!(zoom > 1.0f)) return IMapper::Rect{.left = 0, .top = 0, .width = w, .height = h};
+    const int32_t zw = std::max(2, 2 * static_cast<int32_t>(w / zoom / 2.0f));
+    const int32_t zh = std::max(2, 2 * static_cast<int32_t>(h / zoom / 2.0f));
+    return IMapper::Rect{.left = (w - zw) / 4 * 2, .top = (h - zh) / 4 * 2, .width = zw,
+                         .height = zh};
+}
+}  // namespace
+
 int ExternalCameraDeviceSession::OutputThread::cropAndScaleLocked(
         std::shared_ptr<AllocatedFrame>& in, const Size& outSz, YCbCrLayout* out) {
     Size inSz = {in->mWidth, in->mHeight};
 
     int ret;
-    if (inSz == outSz) {
+    if (inSz == outSz && !(mZoom > 1.0f)) {
         ret = in->getLayout(out);
         if (ret != 0) {
             ALOGE("%s: failed to get input image layout", __FUNCTION__);
@@ -2407,6 +2502,14 @@ int ExternalCameraDeviceSession::OutputThread::cropAndScaleLocked(
         return ret;
     }
 
+    if (mZoom > 1.0f) {
+        const IMapper::Rect z = zoomRect(inputCrop.width, inputCrop.height, mZoom);
+        inputCrop.left += z.left;
+        inputCrop.top += z.top;
+        inputCrop.width = z.width;
+        inputCrop.height = z.height;
+    }
+
     YCbCrLayout croppedLayout;
     ret = in->getCroppedLayout(inputCrop, &croppedLayout);
     if (ret != 0) {
@@ -2415,8 +2518,8 @@ int ExternalCameraDeviceSession::OutputThread::cropAndScaleLocked(
         return ret;
     }
 
-    if ((mCroppingType == VERTICAL && inSz.width == outSz.width) ||
-        (mCroppingType == HORIZONTAL && inSz.height == outSz.height)) {
+    if (!(mZoom > 1.0f) && ((mCroppingType == VERTICAL && inSz.width == outSz.width) ||
+                             (mCroppingType == HORIZONTAL && inSz.height == outSz.height))) {
         // No scale is needed
         *out = croppedLayout;
         return 0;
@@ -2450,8 +2553,8 @@ int ExternalCameraDeviceSession::OutputThread::cropAndScaleLocked(
             inputCrop.height, static_cast<uint8_t*>(outLayout.y), outLayout.yStride,
             static_cast<uint8_t*>(outLayout.cb), outLayout.cStride,
             static_cast<uint8_t*>(outLayout.cr), outLayout.cStride, outSz.width, outSz.height,
-            // TODO: b/72261744 see if we can use better filter without losing too much perf
-            libyuv::FilterMode::kFilterNone);
+            // Bilinear: nearest-neighbour left visible jaggies in preview and video.
+            libyuv::FilterMode::kFilterBilinear);
 
     if (ret != 0) {
         ALOGE("%s: failed to scale buffer from %dx%d to %dx%d. Ret %d", __FUNCTION__,
@@ -2466,7 +2569,9 @@ int ExternalCameraDeviceSession::OutputThread::cropAndScaleLocked(
 
 int ExternalCameraDeviceSession::OutputThread::cropAndScaleThumbLocked(
         std::shared_ptr<AllocatedFrame>& in, const Size& outSz, YCbCrLayout* out) {
-    Size inSz{in->mWidth, in->mHeight};
+    const IMapper::Rect zoomed = zoomRect(static_cast<int32_t>(in->mWidth),
+                                          static_cast<int32_t>(in->mHeight), mZoom);
+    Size inSz{zoomed.width, zoomed.height};
 
     if ((outSz.width * outSz.height) > (mYu12ThumbFrame->mWidth * mYu12ThumbFrame->mHeight)) {
         ALOGE("%s: Requested thumbnail size too big (%d,%d) > (%d,%d)", __FUNCTION__, outSz.width,
@@ -2545,6 +2650,9 @@ int ExternalCameraDeviceSession::OutputThread::cropAndScaleThumbLocked(
         return -1;
     }
 
+    inputCrop.left += zoomed.left;
+    inputCrop.top += zoomed.top;
+
     YCbCrLayout inputLayout;
     ret = in->getCroppedLayout(inputCrop, &inputLayout);
     if (ret != 0) {
@@ -2575,7 +2683,7 @@ int ExternalCameraDeviceSession::OutputThread::cropAndScaleThumbLocked(
                             static_cast<uint8_t*>(outFullLayout.y), outFullLayout.yStride,
                             static_cast<uint8_t*>(outFullLayout.cb), outFullLayout.cStride,
                             static_cast<uint8_t*>(outFullLayout.cr), outFullLayout.cStride,
-                            outSz.width, outSz.height, libyuv::FilterMode::kFilterNone);
+                            outSz.width, outSz.height, libyuv::FilterMode::kFilterBox);
 
     if (ret != 0) {
         ALOGE("%s: failed to scale buffer from %dx%d to %dx%d. Ret %d", __FUNCTION__,
@@ -2668,8 +2776,68 @@ int ExternalCameraDeviceSession::OutputThread::createJpegLocked(
         }
     }
 
-    /* Scale and crop main jpeg */
-    ret = cropAndScaleLocked(mYu12Frame, jpegSize, &yu12Main);
+    /* Scale and crop main jpeg. Sizes beyond the 2x2-binned preview frame are
+     * demosaiced from the full RAW frame of this request into mFullFrame, then
+     * used whole or centre-cropped (never scaled: that would soften them). */
+    if (jpegSize.width > mYu12Frame->mWidth || jpegSize.height > mYu12Frame->mHeight) {
+        YCbCrLayout fl;
+        if (mFullFrame == nullptr || mRawData == nullptr || mFullFrame->getLayout(&fl) != 0 ||
+            jpegSize.width > mFullFrame->mWidth || jpegSize.height > mFullFrame->mHeight) {
+            return lfail("%s: no full-size source for %dx%d", __FUNCTION__, jpegSize.width,
+                         jpegSize.height);
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        if (mPreview.convertFull(mRawFourcc, mRawData, mRawSize, mFullFrame->mWidth,
+                                 mFullFrame->mHeight, fl.y, fl.yStride, fl.cb, fl.cr,
+                                 fl.cStride) != 0) {
+            return lfail("%s: full-size demosaic failed", __FUNCTION__);
+        }
+        ALOGI("%s: full-size %dx%d demosaic %lld ms", __FUNCTION__, mFullFrame->mWidth,
+              mFullFrame->mHeight,
+              static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                      std::chrono::steady_clock::now() - t0).count()));
+        IMapper::Rect crop{.left = ((mFullFrame->mWidth - jpegSize.width) / 2) & ~1,
+                           .top = ((mFullFrame->mHeight - jpegSize.height) / 2) & ~1,
+                           .width = jpegSize.width,
+                           .height = jpegSize.height};
+        if (mZoom > 1.0f) {
+            // Digital zoom: the centred crop scaled back up to the requested size.
+            const IMapper::Rect z = zoomRect(crop.width, crop.height, mZoom);
+            crop.left += z.left;
+            crop.top += z.top;
+            crop.width = z.width;
+            crop.height = z.height;
+            YCbCrLayout src, dst;
+            if (mFullFrame->getCroppedLayout(crop, &src) != 0) {
+                return lfail("%s: zoom crop of the full-size frame failed", __FUNCTION__);
+            }
+            if (mZoomFrame == nullptr ||
+                static_cast<int32_t>(mZoomFrame->mWidth) != jpegSize.width ||
+                static_cast<int32_t>(mZoomFrame->mHeight) != jpegSize.height) {
+                mZoomFrame = std::make_shared<AllocatedFrame>(jpegSize.width, jpegSize.height);
+                if (mZoomFrame->allocate() != 0) {
+                    mZoomFrame.reset();
+                    return lfail("%s: allocating the %dx%d zoom frame failed", __FUNCTION__,
+                                 jpegSize.width, jpegSize.height);
+                }
+            }
+            if (mZoomFrame->getLayout(&dst) != 0) {
+                return lfail("%s: zoom frame layout failed", __FUNCTION__);
+            }
+            ret = libyuv::I420Scale(
+                    static_cast<uint8_t*>(src.y), src.yStride, static_cast<uint8_t*>(src.cb),
+                    src.cStride, static_cast<uint8_t*>(src.cr), src.cStride, crop.width,
+                    crop.height, static_cast<uint8_t*>(dst.y), dst.yStride,
+                    static_cast<uint8_t*>(dst.cb), dst.cStride, static_cast<uint8_t*>(dst.cr),
+                    dst.cStride, jpegSize.width, jpegSize.height,
+                    libyuv::FilterMode::kFilterBilinear);
+            yu12Main = dst;
+        } else {
+            ret = mFullFrame->getCroppedLayout(crop, &yu12Main);
+        }
+    } else {
+        ret = cropAndScaleLocked(mYu12Frame, jpegSize, &yu12Main);
+    }
 
     if (ret != 0) {
         return lfail("%s: crop and scale main failed!", __FUNCTION__);
@@ -2717,9 +2885,23 @@ int ExternalCameraDeviceSession::OutputThread::createJpegLocked(
         return lfail("%s: could not lock %zu bytes", __FUNCTION__, maxJpegCodeSize);
     }
 
-    /* Encode the main jpeg image */
+    /* Encode the main jpeg image, leaving room for the CameraBlob trailer. If a
+     * noisy full-size frame at a high quality outgrows the buffer, retry once
+     * at quality 92 rather than fail the capture. */
+    const auto encodeStart = std::chrono::steady_clock::now();
+    const size_t jpegRoom = static_cast<size_t>(maxJpegCodeSize) - sizeof(CameraBlob);
     ret = encodeJpegYU12(jpegSize, yu12Main, jpegQuality, exifData, exifDataSize, bufPtr,
-                         maxJpegCodeSize, jpegCodeSize);
+                         jpegRoom, jpegCodeSize);
+    if (ret != 0 && jpegQuality > 92) {
+        ALOGW("%s: JPEG at quality %d did not fit in %zu bytes, retrying at 92", __FUNCTION__,
+              jpegQuality, jpegRoom);
+        ret = encodeJpegYU12(jpegSize, yu12Main, 92, exifData, exifDataSize, bufPtr, jpegRoom,
+                             jpegCodeSize);
+    }
+    ALOGI("%s: %dx%d JPEG q%d %zu bytes, encode %lld ms", __FUNCTION__, jpegSize.width,
+          jpegSize.height, jpegQuality, jpegCodeSize,
+          static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now() - encodeStart).count()));
 
     /* TODO: Not sure this belongs here, maybe better to pass jpegCodeSize out
      * and do this when returning buffer to parent */
@@ -2749,6 +2931,8 @@ void ExternalCameraDeviceSession::OutputThread::clearIntermediateBuffers() {
     std::lock_guard<std::mutex> lk(mBufferLock);
     mYu12Frame.reset();
     mYu12ThumbFrame.reset();
+    mFullFrame.reset();
+    mZoomFrame.reset();
     mIntermediateBuffers.clear();
     mMuteTestPatternFrame.clear();
     mBlobBufferSize = 0;
@@ -2770,6 +2954,14 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
         // No new request, wait again
         return true;
     }
+    {
+        bool fromRatio = false;
+        camera_metadata_ro_entry maxZoom =
+                mCameraCharacteristics.find(ANDROID_SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+        mZoom = requestZoom(req->setting,
+                            mCameraCharacteristics.find(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE),
+                            maxZoom.count ? maxZoom.data.f[0] : 1.0f, &fromRatio);
+    }
 
     auto onDeviceError = [&](auto... args) {
         ALOGE(args...);
@@ -2778,7 +2970,7 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
         return false;
     };
 
-    if (req->frameIn->mFourcc != V4L2_PIX_FMT_MJPEG && req->frameIn->mFourcc != V4L2_PIX_FMT_Z16) {
+    if (req->frameIn->mFourcc != V4L2_PIX_FMT_SBGGR10P && req->frameIn->mFourcc != V4L2_PIX_FMT_SGBRG10P) {
         return onDeviceError("%s: do not support V4L2 format %c%c%c%c", __FUNCTION__,
                              req->frameIn->mFourcc & 0xFF, (req->frameIn->mFourcc >> 8) & 0xFF,
                              (req->frameIn->mFourcc >> 16) & 0xFF,
@@ -2826,8 +3018,8 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
     }
 
     // TODO: in some special case maybe we can decode jpg directly to gralloc output?
-    if (req->frameIn->mFourcc == V4L2_PIX_FMT_MJPEG) {
-        ATRACE_BEGIN("MJPGtoI420");
+    {
+        ATRACE_BEGIN("RAW10toI420");
         res = 0;
         if (mCameraMuted) {
             res = libyuv::ConvertToI420(
@@ -2838,12 +3030,12 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
                     mYu12Frame->mWidth, mYu12Frame->mHeight, mYu12Frame->mWidth,
                     mYu12Frame->mHeight, libyuv::kRotate0, libyuv::FOURCC_RAW);
         } else {
-            res = libyuv::MJPGToI420(
-                    inData, inDataSize, static_cast<uint8_t*>(mYu12FrameLayout.y),
-                    mYu12FrameLayout.yStride, static_cast<uint8_t*>(mYu12FrameLayout.cb),
-                    mYu12FrameLayout.cStride, static_cast<uint8_t*>(mYu12FrameLayout.cr),
-                    mYu12FrameLayout.cStride, mYu12Frame->mWidth, mYu12Frame->mHeight,
-                    mYu12Frame->mWidth, mYu12Frame->mHeight);
+            // AE and AF ran on this frame when it was dequeued.
+            res = mPreview.convert(req->frameIn->mFourcc, inData, inDataSize,
+                    mYu12Frame->mWidth, mYu12Frame->mHeight, mYu12FrameLayout.y,
+                    mYu12FrameLayout.yStride, mYu12FrameLayout.cb,
+                    mYu12FrameLayout.cr, mYu12FrameLayout.cStride,
+                    static_cast<V4L2Frame*>(req->frameIn.get())->mDmabuf);
         }
         ATRACE_END();
 
@@ -2882,6 +3074,10 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
     }
 
     ALOGV("%s processing new request", __FUNCTION__);
+    // createJpegLocked() demosaics this RAW frame for a full-size JPEG.
+    mRawData = mCameraMuted ? nullptr : inData;
+    mRawSize = inDataSize;
+    mRawFourcc = req->frameIn->mFourcc;
     const int kSyncWaitTimeoutMs = 500;
     for (auto& halBuf : req->buffers) {
         if (halBuf.bufPtr == nullptr) {
@@ -2965,7 +3161,10 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
 
                 Size sz{halBuf.width, halBuf.height};
                 ATRACE_BEGIN("formatConvert");
-                ret = formatConvert(cropAndScaled, outLayout, sz, outputFourcc);
+                YCbCrLayout src = isFullRangeOutput(halBuf)
+                        ? cropAndScaled
+                        : limitedRangeCopy(cropAndScaled, halBuf.width, halBuf.height);
+                ret = formatConvert(src, outLayout, sz, outputFourcc);
                 ATRACE_END();
                 if (ret != 0) {
                     lk.unlock();

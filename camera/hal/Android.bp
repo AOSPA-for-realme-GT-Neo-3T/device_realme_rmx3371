@@ -14,24 +14,21 @@
 // limitations under the License.
 //
 
-package {
-    default_team: "trendy_team_camera_framework",
-    // See: http://go/android-license-faq
-    // A large-scale-change added 'default_applicable_licenses' to import
-    // all of the 'license_kinds' from "hardware_interfaces_license"
-    // to get the below license kinds:
-    //   SPDX-license-identifier-Apache-2.0
-    default_applicable_licenses: ["hardware_interfaces_license"],
-}
-
-cc_library_shared {
-    name: "camera.device-external-impl",
+cc_binary {
+    name: "android.hardware.camera.provider-service.rmx3371",
+    relative_install_path: "hw",
+    init_rc: ["provider.rc"],
+    vintf_fragments: ["provider.xml"],
+    compile_multilib: "first",
     defaults: [
         "android.hardware.graphics.common-ndk_shared",
         "hidl_defaults",
     ],
     proprietary: true,
     srcs: [
+        "provider.cpp",
+        "Camss.cpp",
+        "GpuIsp.cpp",
         "ExternalCameraDevice.cpp",
         "ExternalCameraDeviceSession.cpp",
         "ExternalCameraOfflineSession.cpp",
@@ -39,6 +36,9 @@ cc_library_shared {
         "convert.cpp",
     ],
     shared_libs: [
+        "android.hardware.camera.provider-V1-ndk",
+        "libbase",
+        "libm",
         "android.hardware.camera.common-V1-ndk",
         "android.hardware.camera.device-V1-ndk",
         "android.hardware.graphics.allocator-V2-ndk",
@@ -63,13 +63,15 @@ cc_library_shared {
         "libutils",
         "libui",
         "libyuv",
+        "libvulkan",
     ],
     static_libs: [
+        "librmx3371_raw10",
         "android.hardware.camera.common@1.0-helper",
         "libaidlcommonsupport",
     ],
     header_libs: [
         "media_plugin_headers",
     ],
-    export_include_dirs: ["."],
+    local_include_dirs: ["."],
 }

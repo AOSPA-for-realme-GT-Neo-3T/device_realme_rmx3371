@@ -19,6 +19,7 @@
 
 #include <ExternalCameraDeviceSession.h>
 #include <ExternalCameraUtils.h>
+#include "Flash.h"
 #include <aidl/android/hardware/camera/device/BnCameraDevice.h>
 
 namespace android {
@@ -43,7 +44,7 @@ class ExternalCameraDevice : public BnCameraDevice {
     // be multiple CameraDevice trying to access the same physical camera.  Also, provider will have
     // to keep track of all CameraDevice objects in order to notify CameraDevice when the underlying
     // camera is detached.
-    ExternalCameraDevice(const std::string& devicePath, const ExternalCameraConfig& config);
+    ExternalCameraDevice(const std::string& devicePath, const ExternalCameraConfig& config, int publicId);
     ~ExternalCameraDevice() override;
 
     ndk::ScopedAStatus getCameraCharacteristics(CameraMetadata* _aidl_return) override;
@@ -78,6 +79,8 @@ class ExternalCameraDevice : public BnCameraDevice {
             unique_fd v4l2Fd);
 
     bool isInitFailedLocked();
+    // Rear cameras share the PM8150L flash LED; the front camera has none.
+    bool hasFlash() const { return mCameraId != "1" && camss::FlashLed::instance().available(); }
 
     // Init supported w/h/format/fps in mSupportedFormats. Caller still owns fd
     void initSupportedFormatsLocked(int fd);
@@ -105,23 +108,6 @@ class ExternalCameraDevice : public BnCameraDevice {
             int streamConfiguration, int minFrameDuration, int stallDuration);
 
     status_t calculateMinFps(::android::hardware::camera::common::V1_0::helper::CameraMetadata*);
-
-    static void getFrameRateList(int fd, double fpsUpperBound, SupportedV4L2Format* format);
-
-    static void updateFpsBounds(int fd, CroppingType cropType,
-                                const std::vector<ExternalCameraConfig::FpsLimitation>& fpsLimits,
-                                SupportedV4L2Format format,
-                                std::vector<SupportedV4L2Format>& outFmts);
-
-    // Get candidate supported formats list of input cropping type.
-    static std::vector<SupportedV4L2Format> getCandidateSupportedFormatsLocked(
-            int fd, CroppingType cropType,
-            const std::vector<ExternalCameraConfig::FpsLimitation>& fpsLimits,
-            const std::vector<ExternalCameraConfig::FpsLimitation>& depthFpsLimits,
-            const Size& minStreamSize, bool depthEnabled);
-    // Trim supported format list by the cropping type. Also sort output formats by width/height
-    static void trimSupportedFormats(CroppingType cropType,
-                                     /*inout*/ std::vector<SupportedV4L2Format>* pFmts);
 
     Mutex mLock;
     bool mInitialized = false;
@@ -157,8 +143,13 @@ class ExternalCameraDevice : public BnCameraDevice {
             ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL,
             ANDROID_JPEG_AVAILABLE_THUMBNAIL_SIZES,
             ANDROID_LENS_FACING,
+            ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE,
             ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION,
             ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION,
+            ANDROID_LENS_INFO_AVAILABLE_FOCAL_LENGTHS,
+            ANDROID_LENS_INFO_AVAILABLE_APERTURES,
+            ANDROID_CONTROL_ZOOM_RATIO_RANGE,
+            ANDROID_SENSOR_INFO_PHYSICAL_SIZE,
             ANDROID_NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES,
             ANDROID_REQUEST_AVAILABLE_CAPABILITIES,
             ANDROID_REQUEST_MAX_NUM_INPUT_STREAMS,

@@ -1,0 +1,6 @@
+service vendor.camera-provider-rmx /vendor/bin/hw/android.hardware.camera.provider-service.rmx3371
+    interface aidl android.hardware.camera.provider.ICameraProvider/internal/0
+    class hal
+    user cameraserver
+    group camera
+    task_profiles CameraServiceCapacity MaxPerformance

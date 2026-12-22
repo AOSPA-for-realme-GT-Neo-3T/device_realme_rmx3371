@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+// RAW10 -> half-size YUV 4:2:0 preview on the GPU. Every pass is the integer
+// maths of raw10.c (raw10_to_yuv420_tuned with the filters off, smooth_plane_3x3,
+// luma_rows stages 0 and 1), so the output bytes equal the CPU path's.
+// Compiled to SPIR-V into gpu_isp_spv.h:
+//   glslangValidator -V --target-env vulkan1.1 --vn kGpuIspSpv -o gpu_isp_spv.h gpu_isp.comp
+// Loads are whole words from read-only bindings; the tone curve sits in
+// shared memory.
+#version 450
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) restrict readonly buffer RawBuf { uint raw[]; };
+layout(std430, set = 0, binding = 1) restrict writeonly buffer WorkBuf { uint work[]; };
+layout(std430, set = 0, binding = 2) restrict writeonly buffer OutBuf { uint outw[]; };
+// Tone curve: red[1024], green[1024], blue[1024] bytes.
+layout(std430, set = 0, binding = 3) restrict readonly buffer LutBuf { uint lut[]; };
+// The work buffer again, read side: a pass never reads what it writes.
+layout(std430, set = 0, binding = 4) restrict readonly buffer SrcBuf { uint src[]; };
+
+// Offsets and pitches are in bytes and multiples of 4; rawStride too.
+layout(push_constant) uniform Params {
+    int pass;          // 0 demosaic, 1 chroma smoothing, 2 luma denoise, 3 luma sharpen
+    int rawW, rawH, rawStride;
+    int diag;          // green at (0,0): GBRG, GRBG
+    int swapRB;        // red on the even row: RGGB, GRBG
+    int identity;      // CCM is identity
+    int sat;           // chroma gain, Q8
+    int ccm[9];        // Q8, row-major
+    int thresh;        // luma denoise threshold (full-range codes)
+    int gain;          // luma sharpen gain, Q8
+    int yPitch, cPitch;
+    int srcY, dstY, dstYOut;   // pass 2/3 source and pass 0/2/3 destination (work or out)
+    int srcC, dstC, dstCOut;   // pass 1 source; pass 0/1 destination (Cb, then Cr after it)
+} p;
+
+shared uint sLut[768];
+
+int clamp8(int v) { return clamp(v, 0, 255); }
+int byteOf(uint w, int k) { return int((w >> uint(8 * k)) & 0xffu); }
+int lutByte(int i) { return int((sLut[i >> 2] >> uint((i & 3) * 8)) & 0xffu); }
+
+void put(bool toOut, int byteOff, uint v) {
+    if (toOut) outw[byteOff >> 2] = v;
+    else work[byteOff >> 2] = v;
+}
+
+// C's (n + (n >= 0 ? h : -h)) / d for d = 1 << k, without signed division.
+int roundShift(int n, int h, int k) {
+    const int q = (abs(n) + h) >> k;
+    return n < 0 ? -q : q;
+}
+
+// The 5 words (20 bytes = 4 RAW10 groups) at word index base; words past the
+// nb groups are not read.
+void loadGroups(int base, int nb, out uint w[5]) {
+    for (int j = 0; j < 5; ++j) w[j] = j * 4 < nb * 5 ? raw[base + j] : 0u;
+}
+
+// Sample i (0..3) of group k (0..3) of a loadGroups() row.
+int sampleOf(uint w[5], int k, int i) {
+    const int o = 5 * k + i, lo = 5 * k + 4;
+    const uint hb = (w[o >> 2] >> uint((o & 3) * 8)) & 0xffu;
+    const uint lb = (w[lo >> 2] >> uint((lo & 3) * 8)) & 0xffu;
+    return int((hb << 2) | ((lb >> uint(2 * i)) & 3u));
+}
+
+// One invocation: 4 horizontally adjacent 4x4 RAW blocks = 4 chroma samples
+// and 8x2 luma samples, written as whole 32-bit words.
+void demosaic() {
+    for (uint i = gl_LocalInvocationIndex; i < 768u; i += gl_WorkGroupSize.x) sLut[i] = lut[i];
+    barrier();
+    const int cw = p.rawW / 4, ch = p.rawH / 4;
+    const int gx = int(gl_GlobalInvocationID.x), by = int(gl_GlobalInvocationID.y);
+    if (gx * 4 >= cw || by >= ch) return;
+    const int nb = min(4, cw - 4 * gx);
+    uint yw[4] = uint[4](0u, 0u, 0u, 0u);  // rows 2by, 2by+1; words 0, 1
+    ivec4 rs = ivec4(0), gs = ivec4(0), bs = ivec4(0);
+    for (int dy = 0; dy < 4; dy += 2) {
+        const int base = ((4 * by + dy) * p.rawStride + 20 * gx) >> 2;
+        uint A[5], B[5];
+        loadGroups(base, nb, A);
+        loadGroups(base + (p.rawStride >> 2), nb, B);
+        for (int k = 0; k < 4; ++k) {
+            for (int dx = 0; dx < 4; dx += 2) {
+                const int i = dx + p.diag, j = i ^ 1;
+                const int c0 = sampleOf(B, k, j), c1 = sampleOf(A, k, i);
+                const int g10 = (sampleOf(A, k, j) + sampleOf(B, k, i) + 1) >> 1;
+                const int r10 = p.swapRB != 0 ? c1 : c0;
+                const int b10 = p.swapRB != 0 ? c0 : c1;
+                const int r0 = lutByte(r10), g0 = lutByte(1024 + g10), b0 = lutByte(2048 + b10);
+                int r = r0, g = g0, b = b0;
+                if (p.identity == 0) {
+                    r = clamp8((p.ccm[0] * r0 + p.ccm[1] * g0 + p.ccm[2] * b0 + 128) >> 8);
+                    g = clamp8((p.ccm[3] * r0 + p.ccm[4] * g0 + p.ccm[5] * b0 + 128) >> 8);
+                    b = clamp8((p.ccm[6] * r0 + p.ccm[7] * g0 + p.ccm[8] * b0 + 128) >> 8);
+                }
+                const uint luma = uint((77 * r + 150 * g + 29 * b + 128) >> 8);
+                const int xb = 2 * k + dx / 2;  // 0..7 within this invocation's 8 bytes
+                if (k < nb) yw[dy + xb / 4] |= luma << uint((xb & 3) * 8);
+                rs[k] += r;
+                gs[k] += g;
+                bs[k] += b;
+            }
+        }
+    }
+    uint cbw = 0u, crw = 0u;
+    for (int k = 0; k < 4; ++k) {
+        int cb = roundShift(-43 * rs[k] - 85 * gs[k] + 128 * bs[k], 512, 10);
+        int cr = roundShift(128 * rs[k] - 107 * gs[k] - 21 * bs[k], 512, 10);
+        cb = roundShift(cb * p.sat, 128, 8);
+        cr = roundShift(cr * p.sat, 128, 8);
+        if (k < nb) {
+            cbw |= uint(clamp8(128 + cb)) << uint(8 * k);
+            crw |= uint(clamp8(128 + cr)) << uint(8 * k);
+        }
+    }
+    const bool yOut = p.dstYOut != 0, cOut = p.dstCOut != 0;
+    const int yo = p.dstY + 2 * by * p.yPitch + 8 * gx;
+    put(yOut, yo, yw[0]);
+    put(yOut, yo + 4, yw[1]);
+    put(yOut, yo + p.yPitch, yw[2]);
+    put(yOut, yo + p.yPitch + 4, yw[3]);
+    const int co = p.dstC + by * p.cPitch + 4 * gx;
+    put(cOut, co, cbw);
+    put(cOut, co + p.cPitch * ch, crw);
+}
+
+// smooth_plane_3x3, horizontal step for the 4 samples of word wx of the row at
+// word index idx: [1 2 1] (the row ends kept).
+ivec4 smoothRow(int idx, int wx, int words, int n) {
+    const uint m = src[idx];
+    const uint l = wx > 0 ? src[idx - 1] : 0u;
+    const uint r = wx + 1 < words ? src[idx + 1] : 0u;
+    ivec4 o;
+    for (int k = 0; k < 4; ++k) {
+        const int c = 4 * wx + k, center = byteOf(m, k);
+        if (c == 0 || c + 1 >= n) {
+            o[k] = center;
+        } else {
+            const int left = k == 0 ? byteOf(l, 3) : byteOf(m, k - 1);
+            const int right = k == 3 ? byteOf(r, 0) : byteOf(m, k + 1);
+            o[k] = (left + 2 * center + right + 2) >> 2;
+        }
+    }
+    return o;
+}
+
+// smooth_plane_3x3 on Cb (z 0) and Cr (z 1): across, then down (the top and
+// bottom rows keep the horizontal result).
+void chroma() {
+    const int cw = p.rawW / 4, ch = p.rawH / 4, words = (cw + 3) / 4;
+    const int wx = int(gl_GlobalInvocationID.x), r = int(gl_GlobalInvocationID.y);
+    const int z = int(gl_GlobalInvocationID.z);
+    if (wx >= words || r >= ch || z > 1) return;
+    const int pitchW = p.cPitch >> 2;
+    const int idx = (p.srcC >> 2) + z * pitchW * ch + r * pitchW + wx;
+    uint word = src[idx];
+    if (cw >= 3 && ch >= 3) {
+        ivec4 v = smoothRow(idx, wx, words, cw);
+        if (r > 0 && r + 1 < ch)
+            v = (smoothRow(idx - pitchW, wx, words, cw) + 2 * v +
+                 smoothRow(idx + pitchW, wx, words, cw) + 2) >> 2;
+        word = uint(v[0]) | (uint(v[1]) << 8) | (uint(v[2]) << 16) | (uint(v[3]) << 24);
+    }
+    put(p.dstCOut != 0, p.dstC + z * p.cPitch * ch + r * p.cPitch + 4 * wx, word);
+}
+
+// luma_rows: stage 0 edge-preserving denoise, stage 1 coring sharpen; the
+// border rows and columns are copied.
+const int kRecip[7] = int[7](0, 65536, 32768, 21845, 16384, 13107, 10923);
+
+void luma(bool sharpen) {
+    const int yw = p.rawW / 2, yh = p.rawH / 2, words = (yw + 3) / 4;
+    const int wx = int(gl_GlobalInvocationID.x), r = int(gl_GlobalInvocationID.y);
+    if (wx >= words || r >= yh) return;
+    const int pitchW = p.yPitch >> 2;
+    const int idx = (p.srcY >> 2) + r * pitchW + wx;
+    const uint m = src[idx];
+    uint word = m;
+    if (r > 0 && r + 1 < yh) {
+        const uint lw = wx > 0 ? src[idx - 1] : 0u;
+        const uint rw = wx + 1 < words ? src[idx + 1] : 0u;
+        const uint uw = src[idx - pitchW], dw = src[idx + pitchW];
+        word = 0u;
+        for (int k = 0; k < 4; ++k) {
+            const int c = 4 * wx + k, center = byteOf(m, k);
+            int v = center;
+            if (c > 0 && c + 1 < yw) {
+                const int l = k == 0 ? byteOf(lw, 3) : byteOf(m, k - 1);
+                const int rt = k == 3 ? byteOf(rw, 0) : byteOf(m, k + 1);
+                const int u = byteOf(uw, k), d = byteOf(dw, k);
+                if (!sharpen) {
+                    int sum = 2 * center, wt = 2;
+                    if (abs(l - center) <= p.thresh) { sum += l; ++wt; }
+                    if (abs(rt - center) <= p.thresh) { sum += rt; ++wt; }
+                    if (abs(u - center) <= p.thresh) { sum += u; ++wt; }
+                    if (abs(d - center) <= p.thresh) { sum += d; ++wt; }
+                    v = (sum * kRecip[wt] + 32768) >> 16;
+                } else {
+                    const int blur = (l + rt + u + d + 2) >> 2;
+                    const int diff = center - blur;
+                    if (diff > 10 || diff < -10) v = clamp8(center + ((diff * p.gain) >> 8));
+                }
+            }
+            word |= uint(v) << uint(8 * k);
+        }
+    }
+    put(p.dstYOut != 0, p.dstY + r * p.yPitch + 4 * wx, word);
+}
+
+void main() {
+    if (p.pass == 0) demosaic();
+    else if (p.pass == 1) chroma();
+    else luma(p.pass == 3);
+}

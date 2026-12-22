@@ -651,7 +651,7 @@ int encodeJpegYU12(const Size& inSz, const YCbCrLayout& inLayout, int jpegQualit
     jpeg_set_quality(&cinfo, jpegQuality, 1);
     jpeg_set_colorspace(&cinfo, JCS_YCbCr);
     cinfo.raw_data_in = 1;
-    cinfo.dct_method = JDCT_IFAST;
+    cinfo.dct_method = JDCT_ISLOW;
 
     /* Configure sampling factors. The sampling factor is JPEG subsampling 420
      * because the source format is YUV420. Note that libjpeg sampling factors
@@ -769,18 +769,39 @@ void freeReleaseFences(std::vector<CaptureResult>& results) {
         }                                         \
     } while (0)
 
+float requestZoom(const CameraMetadata& md, const camera_metadata_ro_entry& activeArraySize,
+                  float maxZoom, bool* fromRatio) {
+    float zoom = 1.0f;
+    *fromRatio = false;
+    camera_metadata_ro_entry ratio = md.find(ANDROID_CONTROL_ZOOM_RATIO);
+    if (ratio.count == 1 && ratio.data.f[0] > 1.0f) {
+        zoom = ratio.data.f[0];
+        *fromRatio = true;
+    } else if (activeArraySize.count >= 4) {
+        camera_metadata_ro_entry crop = md.find(ANDROID_SCALER_CROP_REGION);
+        if (crop.count == 4 && crop.data.i32[2] > 0 && crop.data.i32[3] > 0) {
+            zoom = std::min(static_cast<float>(activeArraySize.data.i32[2]) / crop.data.i32[2],
+                            static_cast<float>(activeArraySize.data.i32[3]) / crop.data.i32[3]);
+        }
+    }
+    if (!(zoom >= 1.0f)) zoom = 1.0f;  // also catches NaN
+    return std::min(zoom, std::max(maxZoom, 1.0f));
+}
+
 status_t fillCaptureResultCommon(CameraMetadata& md, nsecs_t timestamp,
-                                 camera_metadata_ro_entry& activeArraySize) {
+                                 camera_metadata_ro_entry& activeArraySize, const AeResult& ae,
+                                 const AfResult& af) {
     if (activeArraySize.count < 4) {
         ALOGE("%s: cannot find active array size!", __FUNCTION__);
         return -EINVAL;
     }
     // android.control
-    // For USB camera, we don't know the AE state. Set the state to converged to
-    // indicate the frame should be good to use. Then apps don't have to wait the
-    // AE state.
-    const uint8_t aeState = ANDROID_CONTROL_AE_STATE_CONVERGED;
-    UPDATE(md, ANDROID_CONTROL_AE_STATE, &aeState, 1);
+    // AF as the request thread left it for this request's frame (fixed-focus
+    // cameras report their one state).
+    UPDATE(md, ANDROID_CONTROL_AF_STATE, &af.state, 1);
+    UPDATE(md, ANDROID_LENS_STATE, &af.lensState, 1);
+    UPDATE(md, ANDROID_LENS_FOCUS_DISTANCE, &af.focusDistance, 1);
+    UPDATE(md, ANDROID_CONTROL_AE_STATE, &ae.state, 1);
 
     const uint8_t ae_lock = ANDROID_CONTROL_AE_LOCK_OFF;
     UPDATE(md, ANDROID_CONTROL_AE_LOCK, &ae_lock, 1);
@@ -792,21 +813,30 @@ status_t fillCaptureResultCommon(CameraMetadata& md, nsecs_t timestamp,
     const uint8_t awbLock = ANDROID_CONTROL_AWB_LOCK_OFF;
     UPDATE(md, ANDROID_CONTROL_AWB_LOCK, &awbLock, 1);
 
-    const uint8_t flashState = ANDROID_FLASH_STATE_UNAVAILABLE;
-    UPDATE(md, ANDROID_FLASH_STATE, &flashState, 1);
+    UPDATE(md, ANDROID_FLASH_STATE, &ae.flashState, 1);
 
     // This means pipeline latency of X frame intervals. The maximum number is 4.
     const uint8_t requestPipelineMaxDepth = 4;
     UPDATE(md, ANDROID_REQUEST_PIPELINE_DEPTH, &requestPipelineMaxDepth, 1);
 
-    // android.scaler
+    // android.scaler: with CONTROL_ZOOM_RATIO the crop region stays the full array (it is
+    // relative to the zoomed field of view); a legacy crop region reports the centred crop used.
+    bool fromRatio = false;
+    const float zoom = requestZoom(md, activeArraySize, 16.0f, &fromRatio);
+    int32_t cropW = activeArraySize.data.i32[2], cropH = activeArraySize.data.i32[3];
+    if (!fromRatio && zoom > 1.0f) {
+        cropW = static_cast<int32_t>(cropW / zoom) & ~1;
+        cropH = static_cast<int32_t>(cropH / zoom) & ~1;
+    }
     const int32_t crop_region[] = {
-            activeArraySize.data.i32[0],
-            activeArraySize.data.i32[1],
-            activeArraySize.data.i32[2],
-            activeArraySize.data.i32[3],
+            activeArraySize.data.i32[0] + (activeArraySize.data.i32[2] - cropW) / 2,
+            activeArraySize.data.i32[1] + (activeArraySize.data.i32[3] - cropH) / 2,
+            cropW,
+            cropH,
     };
     UPDATE(md, ANDROID_SCALER_CROP_REGION, crop_region, ARRAY_SIZE(crop_region));
+    const float zoomRatio = fromRatio ? zoom : 1.0f;
+    UPDATE(md, ANDROID_CONTROL_ZOOM_RATIO, &zoomRatio, 1);
 
     // android.sensor
     UPDATE(md, ANDROID_SENSOR_TIMESTAMP, &timestamp, 1);

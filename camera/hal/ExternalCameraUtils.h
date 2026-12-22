@@ -24,6 +24,7 @@
 #include <aidl/android/hardware/camera/device/ErrorCode.h>
 #include <aidl/android/hardware/camera/device/NotifyMsg.h>
 #include <aidl/android/hardware/graphics/common/BufferUsage.h>
+#include <aidl/android/hardware/graphics/common/Dataspace.h>
 #include <aidl/android/hardware/graphics/common/PixelFormat.h>
 #include <android/hardware/graphics/mapper/2.0/IMapper.h>
 #include <android/hardware/graphics/mapper/3.0/IMapper.h>
@@ -158,6 +159,7 @@ class V4L2Frame : public Frame {
     virtual int getData(uint8_t** outData, size_t* dataSize) override;
 
     const int mBufferIndex;  // for later enqueue
+    int mDmabuf = -1;        // the buffer as a dma-buf (owned by the session), or -1
     int map(uint8_t** data, size_t* dataSize);
     int unmap();
 
@@ -206,13 +208,32 @@ struct HalStreamBuffer {
     int32_t height;
     ::aidl::android::hardware::graphics::common::PixelFormat format;
     ::aidl::android::hardware::graphics::common::BufferUsage usage;
+    ::aidl::android::hardware::graphics::common::Dataspace dataSpace =
+            ::aidl::android::hardware::graphics::common::Dataspace::UNKNOWN;
     buffer_handle_t* bufPtr;
     int acquireFence;
     bool fenceTimeout;
 };
 
+// AF result of one request: ANDROID_CONTROL_AF_STATE_*, ANDROID_LENS_STATE_*
+// and ANDROID_LENS_FOCUS_DISTANCE (diopters).
+struct AfResult {
+    uint8_t state = ANDROID_CONTROL_AF_STATE_INACTIVE;
+    uint8_t lensState = ANDROID_LENS_STATE_STATIONARY;
+    float focusDistance = 0.0f;
+};
+
+// AE and flash result of one request: ANDROID_CONTROL_AE_STATE_* and
+// ANDROID_FLASH_STATE_*.
+struct AeResult {
+    uint8_t state = ANDROID_CONTROL_AE_STATE_SEARCHING;
+    uint8_t flashState = ANDROID_FLASH_STATE_UNAVAILABLE;
+};
+
 struct HalRequest {
     int32_t frameNumber;
+    AeResult ae;
+    AfResult af;
     common::V1_0::helper::CameraMetadata setting;
     std::shared_ptr<Frame> frameIn;
     nsecs_t shutterTs;
@@ -255,8 +276,14 @@ Size getMaxThumbnailResolution(const common::V1_0::helper::CameraMetadata&);
 
 void freeReleaseFences(std::vector<CaptureResult>&);
 
+// Digital zoom of a request: CONTROL_ZOOM_RATIO when set above 1 (*fromRatio = true),
+// else the legacy SCALER_CROP_REGION relative to the active array; clamped to [1, maxZoom].
+float requestZoom(const common::V1_0::helper::CameraMetadata& md,
+                  const camera_metadata_ro_entry& activeArraySize, float maxZoom, bool* fromRatio);
+
 status_t fillCaptureResultCommon(common::V1_0::helper::CameraMetadata& md, nsecs_t timestamp,
-                                 camera_metadata_ro_entry& activeArraySize);
+                                 camera_metadata_ro_entry& activeArraySize, const AeResult& ae,
+                                 const AfResult& af);
 
 // Interface for OutputThread calling back to parent
 struct OutputThreadInterface {

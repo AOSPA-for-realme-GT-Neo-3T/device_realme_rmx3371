@@ -47,7 +47,7 @@ class ExternalCameraOfflineSession final : public BnCameraOfflineSession,
                                  const common::V1_0::helper::CameraMetadata& chars,
                                  const std::string& cameraId, const std::string& exifMake,
                                  const std::string& exifModel, uint32_t blobBufferSize,
-                                 bool afTrigger, const std::vector<Stream>& offlineStreams,
+                                 const std::vector<Stream>& offlineStreams,
                                  std::deque<std::shared_ptr<HalRequest>>& offlineReqs,
                                  const std::map<int, CirculatingBuffers>& circulatingBuffers);
 
@@ -92,7 +92,8 @@ class ExternalCameraOfflineSession final : public BnCameraOfflineSession,
         std::deque<std::shared_ptr<HalRequest>> mOfflineReqs;
     };  // OutputThread
 
-    status_t fillCaptureResult(common::V1_0::helper::CameraMetadata md, nsecs_t timestamp);
+    status_t fillCaptureResult(common::V1_0::helper::CameraMetadata& md, nsecs_t timestamp,
+                               const AeResult& ae, const AfResult& af);
     void invokeProcessCaptureResultCallback(std::vector<CaptureResult>& results, bool tryWriteFmq);
     void initOutputThread();
     void cleanupBuffersLocked(int32_t id);
@@ -109,9 +110,6 @@ class ExternalCameraOfflineSession final : public BnCameraOfflineSession,
     const std::string mExifMake;
     const std::string mExifModel;
     const uint32_t mBlobBufferSize;
-
-    std::mutex mAfTriggerLock;  // protect mAfTrigger
-    bool mAfTrigger;
 
     const std::vector<Stream> mOfflineStreams;
     std::deque<std::shared_ptr<HalRequest>> mOfflineReqs;

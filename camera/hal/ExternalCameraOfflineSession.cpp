@@ -56,7 +56,7 @@ HandleImporter ExternalCameraOfflineSession::sHandleImporter;
 ExternalCameraOfflineSession::ExternalCameraOfflineSession(
         const CroppingType& croppingType, const common::V1_0::helper::CameraMetadata& chars,
         const std::string& cameraId, const std::string& exifMake, const std::string& exifModel,
-        uint32_t blobBufferSize, bool afTrigger, const std::vector<Stream>& offlineStreams,
+        uint32_t blobBufferSize, const std::vector<Stream>& offlineStreams,
         std::deque<std::shared_ptr<HalRequest>>& offlineReqs,
         const std::map<int, CirculatingBuffers>& circulatingBuffers)
     : mCroppingType(croppingType),
@@ -65,7 +65,6 @@ ExternalCameraOfflineSession::ExternalCameraOfflineSession(
       mExifMake(exifMake),
       mExifModel(exifModel),
       mBlobBufferSize(blobBufferSize),
-      mAfTrigger(afTrigger),
       mOfflineStreams(offlineStreams),
       mOfflineReqs(offlineReqs),
       mCirculatingBuffers(circulatingBuffers) {}
@@ -127,7 +126,7 @@ Status ExternalCameraOfflineSession::processCaptureResult(std::shared_ptr<HalReq
     }
 
     // Fill capture result metadata
-    fillCaptureResult(req->setting, req->shutterTs);
+    fillCaptureResult(req->setting, req->shutterTs, req->ae, req->af);
     const camera_metadata_t* rawResult = req->setting.getAndLock();
     convertToAidl(rawResult, &result.result);
     req->setting.unlock(rawResult);
@@ -146,36 +145,15 @@ Status ExternalCameraOfflineSession::processCaptureResult(std::shared_ptr<HalReq
         }                                         \
     } while (0)
 
-status_t ExternalCameraOfflineSession::fillCaptureResult(common::V1_0::helper::CameraMetadata md,
-                                                         nsecs_t timestamp) {
-    bool afTrigger = false;
-    {
-        std::lock_guard<std::mutex> lk(mAfTriggerLock);
-        afTrigger = mAfTrigger;
-        if (md.exists(ANDROID_CONTROL_AF_TRIGGER)) {
-            camera_metadata_entry entry = md.find(ANDROID_CONTROL_AF_TRIGGER);
-            if (entry.data.u8[0] == ANDROID_CONTROL_AF_TRIGGER_START) {
-                mAfTrigger = afTrigger = true;
-            } else if (entry.data.u8[0] == ANDROID_CONTROL_AF_TRIGGER_CANCEL) {
-                mAfTrigger = afTrigger = false;
-            }
-        }
-    }
-
-    // For USB camera, the USB camera handles everything and we don't have control
-    // over AF. We only simply fake the AF metadata based on the request
-    // received here.
-    uint8_t afState;
-    if (afTrigger) {
-        afState = ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED;
-    } else {
-        afState = ANDROID_CONTROL_AF_STATE_INACTIVE;
-    }
-    UPDATE(md, ANDROID_CONTROL_AF_STATE, &afState, 1);
-
+status_t ExternalCameraOfflineSession::fillCaptureResult(common::V1_0::helper::CameraMetadata& md,
+        nsecs_t timestamp, const AeResult& ae, const AfResult& af) {
     camera_metadata_ro_entry activeArraySize = mChars.find(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+    camera_metadata_ro_entry focal = mChars.find(ANDROID_LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+    if (focal.count) md.update(ANDROID_LENS_FOCAL_LENGTH, focal.data.f, 1);
+    camera_metadata_ro_entry aperture = mChars.find(ANDROID_LENS_INFO_AVAILABLE_APERTURES);
+    if (aperture.count) md.update(ANDROID_LENS_APERTURE, aperture.data.f, 1);
 
-    return fillCaptureResultCommon(md, timestamp, activeArraySize);
+    return fillCaptureResultCommon(md, timestamp, activeArraySize, ae, af);
 }
 void ExternalCameraOfflineSession::invokeProcessCaptureResultCallback(
         std::vector<CaptureResult>& results, bool tryWriteFmq) {

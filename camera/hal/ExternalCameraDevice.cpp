@@ -19,6 +19,8 @@
 #include <log/log.h>
 
 #include "ExternalCameraDevice.h"
+#include "Camss.h"
+#include "Flash.h"
 
 #include <aidl/android/hardware/camera/common/Status.h>
 #include <convert.h>
@@ -35,31 +37,16 @@ namespace implementation {
 using ::aidl::android::hardware::camera::common::Status;
 
 namespace {
-// Only support MJPEG for now as it seems to be the one supports higher fps
-// Other formats to consider in the future:
-// * V4L2_PIX_FMT_YVU420 (== YV12)
-// * V4L2_PIX_FMT_YVYU (YVYU: can be converted to YV12 or other YUV420_888 formats)
-const std::array<uint32_t, /*size*/ 2> kSupportedFourCCs{
-        {V4L2_PIX_FMT_MJPEG, V4L2_PIX_FMT_Z16}};  // double braces required in C++11
-
 constexpr int MAX_RETRY = 5;                  // Allow retry v4l2 open failures a few times.
 constexpr int OPEN_RETRY_SLEEP_US = 100'000;  // 100ms * MAX_RETRY = 0.5 seconds
 
-const std::regex kDevicePathRE("/dev/video([0-9]+)");
 }  // namespace
 
 std::string ExternalCameraDevice::kDeviceVersion = "1.1";
 
 ExternalCameraDevice::ExternalCameraDevice(const std::string& devicePath,
-                                           const ExternalCameraConfig& config)
-    : mCameraId("-1"), mDevicePath(devicePath), mCfg(config) {
-    std::smatch sm;
-    if (std::regex_match(mDevicePath, sm, kDevicePathRE)) {
-        mCameraId = std::to_string(mCfg.cameraIdOffset + std::stoi(sm[1]));
-    } else {
-        ALOGE("%s: device path match failed for %s", __FUNCTION__, mDevicePath.c_str());
-    }
-}
+                                           const ExternalCameraConfig& config, int publicId)
+    : mCameraId(std::to_string(publicId)), mDevicePath(devicePath), mCfg(config) {}
 
 ExternalCameraDevice::~ExternalCameraDevice() {}
 
@@ -109,7 +96,7 @@ ndk::ScopedAStatus ExternalCameraDevice::isStreamCombinationSupported(
 ndk::ScopedAStatus ExternalCameraDevice::open(
         const std::shared_ptr<ICameraDeviceCallback>& in_callback,
         std::shared_ptr<ICameraDeviceSession>* _aidl_return) {
-    if (_aidl_return == nullptr) {
+    if (!in_callback || _aidl_return == nullptr) {
         ALOGE("%s: cannot open camera %s. return session ptr is null!", __FUNCTION__,
               mCameraId.c_str());
         return fromStatus(Status::ILLEGAL_ARGUMENT);
@@ -131,13 +118,13 @@ ndk::ScopedAStatus ExternalCameraDevice::open(
     }
 
     int numAttempt = 0;
-    unique_fd fd(::open(mDevicePath.c_str(), O_RDWR));
+    unique_fd fd(::open(mDevicePath.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK));
     while (fd.get() < 0 && numAttempt < MAX_RETRY) {
         // Previous retry attempts failed. Retry opening the device at most MAX_RETRY times
         ALOGW("%s: v4l2 device %s open failed, wait 33ms and try again", __FUNCTION__,
               mDevicePath.c_str());
         usleep(OPEN_RETRY_SLEEP_US);  // sleep and try again
-        fd.reset(::open(mDevicePath.c_str(), O_RDWR));
+        fd.reset(::open(mDevicePath.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK));
         numAttempt++;
     }
 
@@ -169,16 +156,43 @@ ndk::ScopedAStatus ExternalCameraDevice::openInjectionSession(
     return fromStatus(Status::OPERATION_NOT_SUPPORTED);
 }
 
-ndk::ScopedAStatus ExternalCameraDevice::setTorchMode(bool) {
-    return fromStatus(Status::OPERATION_NOT_SUPPORTED);
+static ndk::ScopedAStatus torchStatus(camss::TorchHub::Result r) {
+    switch (r) {
+        case camss::TorchHub::kOk:
+            return fromStatus(Status::OK);
+        case camss::TorchHub::kInUse:
+            return fromStatus(Status::MAX_CAMERAS_IN_USE);
+        default:
+            return fromStatus(Status::INTERNAL_ERROR);
+    }
 }
 
-ndk::ScopedAStatus ExternalCameraDevice::turnOnTorchWithStrengthLevel(int32_t) {
-    return fromStatus(Status::OPERATION_NOT_SUPPORTED);
+// The torch is the flash LED at 1 of 5 levels (120..600 mA). Any open rear
+// camera owns the LED, so the torch is unavailable meanwhile.
+ndk::ScopedAStatus ExternalCameraDevice::setTorchMode(bool in_on) {
+    if (!hasFlash()) return fromStatus(Status::OPERATION_NOT_SUPPORTED);
+    auto& hub = camss::TorchHub::instance();
+    const auto r = hub.setTorch(atoi(mCameraId.c_str()), in_on, hub.level());
+    ALOGI("Torch %s for camera %s: %d", in_on ? "on" : "off", mCameraId.c_str(), static_cast<int>(r));
+    return torchStatus(r);
 }
 
-ndk::ScopedAStatus ExternalCameraDevice::getTorchStrengthLevel(int32_t*) {
-    return fromStatus(Status::OPERATION_NOT_SUPPORTED);
+ndk::ScopedAStatus ExternalCameraDevice::turnOnTorchWithStrengthLevel(int32_t in_torchStrength) {
+    if (!hasFlash()) return fromStatus(Status::OPERATION_NOT_SUPPORTED);
+    if (in_torchStrength < 1 || in_torchStrength > camss::TorchHub::kLevels)
+        return fromStatus(Status::ILLEGAL_ARGUMENT);
+    const auto r = camss::TorchHub::instance().setTorch(atoi(mCameraId.c_str()), true,
+                                                        in_torchStrength);
+    ALOGI("Torch on at level %d for camera %s: %d", in_torchStrength, mCameraId.c_str(),
+          static_cast<int>(r));
+    return torchStatus(r);
+}
+
+ndk::ScopedAStatus ExternalCameraDevice::getTorchStrengthLevel(int32_t* _aidl_return) {
+    if (_aidl_return == nullptr) return fromStatus(Status::ILLEGAL_ARGUMENT);
+    if (!hasFlash()) return fromStatus(Status::OPERATION_NOT_SUPPORTED);
+    *_aidl_return = camss::TorchHub::instance().level();
+    return fromStatus(Status::OK);
 }
 
 std::shared_ptr<ExternalCameraDeviceSession> ExternalCameraDevice::createSession(
@@ -207,60 +221,22 @@ bool ExternalCameraDevice::isInitFailedLocked() {
     return mInitFailed;
 }
 
-void ExternalCameraDevice::initSupportedFormatsLocked(int fd) {
-    std::vector<SupportedV4L2Format> horizontalFmts =
-            getCandidateSupportedFormatsLocked(fd, HORIZONTAL, mCfg.fpsLimits, mCfg.depthFpsLimits,
-                                               mCfg.minStreamSize, mCfg.depthEnabled);
-    std::vector<SupportedV4L2Format> verticalFmts =
-            getCandidateSupportedFormatsLocked(fd, VERTICAL, mCfg.fpsLimits, mCfg.depthFpsLimits,
-                                               mCfg.minStreamSize, mCfg.depthEnabled);
-
-    size_t horiSize = horizontalFmts.size();
-    size_t vertSize = verticalFmts.size();
-
-    if (horiSize == 0 && vertSize == 0) {
-        ALOGE("%s: cannot find suitable cropping type!", __FUNCTION__);
-        return;
-    }
-
-    if (horiSize == 0) {
-        mSupportedFormats = verticalFmts;
-        mCroppingType = VERTICAL;
-        return;
-    } else if (vertSize == 0) {
-        mSupportedFormats = horizontalFmts;
-        mCroppingType = HORIZONTAL;
-        return;
-    }
-
-    const auto& maxHoriSize = horizontalFmts[horizontalFmts.size() - 1];
-    const auto& maxVertSize = verticalFmts[verticalFmts.size() - 1];
-
-    // Try to keep the largest possible output size
-    // When they are the same or ambiguous, pick the one support more sizes
-    if (maxHoriSize.width == maxVertSize.width && maxHoriSize.height == maxVertSize.height) {
-        if (horiSize > vertSize) {
-            mSupportedFormats = horizontalFmts;
-            mCroppingType = HORIZONTAL;
-        } else {
-            mSupportedFormats = verticalFmts;
-            mCroppingType = VERTICAL;
-        }
-    } else if (maxHoriSize.width >= maxVertSize.width && maxHoriSize.height >= maxVertSize.height) {
-        mSupportedFormats = horizontalFmts;
-        mCroppingType = HORIZONTAL;
-    } else if (maxHoriSize.width <= maxVertSize.width && maxHoriSize.height <= maxVertSize.height) {
-        mSupportedFormats = verticalFmts;
-        mCroppingType = VERTICAL;
-    } else {
-        if (horiSize > vertSize) {
-            mSupportedFormats = horizontalFmts;
-            mCroppingType = HORIZONTAL;
-        } else {
-            mSupportedFormats = verticalFmts;
-            mCroppingType = VERTICAL;
-        }
-    }
+void ExternalCameraDevice::initSupportedFormatsLocked(int) {
+    const auto& m = camss::mode(mCfg.cameraIdOffset);
+    mCroppingType = VERTICAL;
+    // HAL outputs, all derived from a single fixed RAW10 mode per camera.
+    auto add = [&](int w, int h) {
+        if (w > static_cast<int>(m.width/2) || h > static_cast<int>(m.height/2)) return;
+        mSupportedFormats.push_back({w, h, m.fourcc, {{1, 30}}});
+    };
+    add(320,240);
+    add(640,360);
+    add(640,480);
+    if (m.width!=1600) add(800,600);
+    add(960,540);
+    add(1024,768);
+    add(1280,720);
+    add(m.width/2,m.height/2);
 }
 
 status_t ExternalCameraDevice::initCameraCharacteristics() {
@@ -270,7 +246,7 @@ status_t ExternalCameraDevice::initCameraCharacteristics() {
     }
 
     // init camera characteristics
-    unique_fd fd(::open(mDevicePath.c_str(), O_RDWR));
+    unique_fd fd(::open(mDevicePath.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK));
     if (fd.get() < 0) {
         ALOGE("%s: v4l2 device open %s failed", __FUNCTION__, mDevicePath.c_str());
         return DEAD_OBJECT;
@@ -331,7 +307,8 @@ status_t ExternalCameraDevice::initAvailableCapabilities(
             case V4L2_PIX_FMT_Z16:
                 hasDepth = true;
                 break;
-            case V4L2_PIX_FMT_MJPEG:
+            case V4L2_PIX_FMT_SBGGR10P:
+            case V4L2_PIX_FMT_SGBRG10P:
                 hasColor = true;
                 break;
             default:
@@ -356,7 +333,7 @@ status_t ExternalCameraDevice::initAvailableCapabilities(
 
 status_t ExternalCameraDevice::initDefaultCharsKeys(
         ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
-    const uint8_t hardware_level = ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL;
+    const uint8_t hardware_level = ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED;
     UPDATE(ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL, &hardware_level, 1);
 
     // android.colorCorrection
@@ -368,7 +345,8 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
     const uint8_t antibandingMode = ANDROID_CONTROL_AE_ANTIBANDING_MODE_AUTO;
     UPDATE(ANDROID_CONTROL_AE_AVAILABLE_ANTIBANDING_MODES, &antibandingMode, 1);
 
-    const int32_t controlMaxRegions[] = {/*AE*/ 0, /*AWB*/ 0, /*AF*/ 0};
+    const int32_t controlMaxRegions[] = {/*AE*/ 0, /*AWB*/ 0,
+                                         /*AF*/ camss::hasFocusLens(mCfg.cameraIdOffset) ? 1 : 0};
     UPDATE(ANDROID_CONTROL_MAX_REGIONS, controlMaxRegions, ARRAY_SIZE(controlMaxRegions));
 
     const uint8_t videoStabilizationMode = ANDROID_CONTROL_VIDEO_STABILIZATION_MODE_OFF;
@@ -377,8 +355,10 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
     const uint8_t awbAvailableMode = ANDROID_CONTROL_AWB_MODE_AUTO;
     UPDATE(ANDROID_CONTROL_AWB_AVAILABLE_MODES, &awbAvailableMode, 1);
 
-    const uint8_t aeAvailableMode = ANDROID_CONTROL_AE_MODE_ON;
-    UPDATE(ANDROID_CONTROL_AE_AVAILABLE_MODES, &aeAvailableMode, 1);
+    const bool flash = hasFlash();
+    const uint8_t aeModes[] = {ANDROID_CONTROL_AE_MODE_ON, ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH,
+                               ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH};
+    UPDATE(ANDROID_CONTROL_AE_AVAILABLE_MODES, aeModes, flash ? ARRAY_SIZE(aeModes) : 1);
 
     const uint8_t availableFffect = ANDROID_CONTROL_EFFECT_MODE_OFF;
     UPDATE(ANDROID_CONTROL_AVAILABLE_EFFECTS, &availableFffect, 1);
@@ -392,8 +372,15 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
     UPDATE(ANDROID_EDGE_AVAILABLE_EDGE_MODES, &edgeMode, 1);
 
     // android.flash
-    const uint8_t flashInfo = ANDROID_FLASH_INFO_AVAILABLE_FALSE;
+    const uint8_t flashInfo =
+            flash ? ANDROID_FLASH_INFO_AVAILABLE_TRUE : ANDROID_FLASH_INFO_AVAILABLE_FALSE;
     UPDATE(ANDROID_FLASH_INFO_AVAILABLE, &flashInfo, 1);
+    if (flash) {
+        const int32_t torchLevels = camss::TorchHub::kLevels;
+        const int32_t torchDefault = camss::TorchHub::kDefaultLevel;
+        UPDATE(ANDROID_FLASH_INFO_STRENGTH_MAXIMUM_LEVEL, &torchLevels, 1);
+        UPDATE(ANDROID_FLASH_INFO_STRENGTH_DEFAULT_LEVEL, &torchDefault, 1);
+    }
 
     // android.hotPixel
     const uint8_t hotPixelMode = ANDROID_HOT_PIXEL_MODE_OFF;
@@ -412,6 +399,10 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
     const int32_t jpegMaxSize = mCfg.maxJpegBufSize;
     UPDATE(ANDROID_JPEG_MAX_SIZE, &jpegMaxSize, 1);
 
+    // The main camera's contrast AF drives its VCM; the others are fixed focus.
+    const float minimumFocus =
+            camss::hasFocusLens(mCfg.cameraIdOffset) ? camss::kMinFocusDiopters : 0.0f;
+    UPDATE(ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE, &minimumFocus, 1);
     // android.lens
     const uint8_t focusDistanceCalibration =
             ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED;
@@ -420,7 +411,13 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
     const uint8_t opticalStabilizationMode = ANDROID_LENS_OPTICAL_STABILIZATION_MODE_OFF;
     UPDATE(ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION, &opticalStabilizationMode, 1);
 
-    const uint8_t facing = ANDROID_LENS_FACING_EXTERNAL;
+    const camss::Optics lens = camss::optics(mCfg.cameraIdOffset);
+    UPDATE(ANDROID_LENS_INFO_AVAILABLE_FOCAL_LENGTHS, &lens.focalMm, 1);
+    UPDATE(ANDROID_LENS_INFO_AVAILABLE_APERTURES, &lens.aperture, 1);
+    const float physicalSize[] = {lens.widthMm, lens.heightMm};
+    UPDATE(ANDROID_SENSOR_INFO_PHYSICAL_SIZE, physicalSize, ARRAY_SIZE(physicalSize));
+
+    const uint8_t facing = mCameraId == "1" ? ANDROID_LENS_FACING_FRONT : ANDROID_LENS_FACING_BACK;
     UPDATE(ANDROID_LENS_FACING, &facing, 1);
 
     // android.noiseReduction
@@ -452,10 +449,12 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
     UPDATE(ANDROID_REQUEST_MAX_NUM_INPUT_STREAMS, &requestMaxNumInputStreams, 1);
 
     // android.scaler
-    // TODO: b/72263447 V4L2_CID_ZOOM_*
-    const float scalerAvailableMaxDigitalZoom[] = {1};
+    // Digital zoom: a centred crop before the scale to each output.
+    const float scalerAvailableMaxDigitalZoom[] = {camss::optics(mCfg.cameraIdOffset).maxZoom};
     UPDATE(ANDROID_SCALER_AVAILABLE_MAX_DIGITAL_ZOOM, scalerAvailableMaxDigitalZoom,
            ARRAY_SIZE(scalerAvailableMaxDigitalZoom));
+    const float zoomRatioRange[] = {1.0f, scalerAvailableMaxDigitalZoom[0]};
+    UPDATE(ANDROID_CONTROL_ZOOM_RATIO_RANGE, zoomRatioRange, ARRAY_SIZE(zoomRatioRange));
 
     const uint8_t croppingType = ANDROID_SCALER_CROPPING_TYPE_CENTER_ONLY;
     UPDATE(ANDROID_SCALER_CROPPING_TYPE, &croppingType, 1);
@@ -509,7 +508,7 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
      * android.sensor.blackLevelPattern           -> not available/not needed
      */
 
-    const int32_t availableRequestKeys[] = {ANDROID_COLOR_CORRECTION_ABERRATION_MODE,
+    std::vector<int32_t> availableRequestKeys = {ANDROID_COLOR_CORRECTION_ABERRATION_MODE,
                                             ANDROID_CONTROL_AE_ANTIBANDING_MODE,
                                             ANDROID_CONTROL_AE_EXPOSURE_COMPENSATION,
                                             ANDROID_CONTROL_AE_LOCK,
@@ -533,13 +532,16 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
                                             ANDROID_LENS_OPTICAL_STABILIZATION_MODE,
                                             ANDROID_NOISE_REDUCTION_MODE,
                                             ANDROID_SCALER_CROP_REGION,
+                                            ANDROID_CONTROL_ZOOM_RATIO,
                                             ANDROID_SENSOR_TEST_PATTERN_MODE,
                                             ANDROID_STATISTICS_FACE_DETECT_MODE,
                                             ANDROID_STATISTICS_HOT_PIXEL_MAP_MODE};
-    UPDATE(ANDROID_REQUEST_AVAILABLE_REQUEST_KEYS, availableRequestKeys,
-           ARRAY_SIZE(availableRequestKeys));
+    if (camss::hasFocusLens(mCfg.cameraIdOffset))
+        availableRequestKeys.push_back(ANDROID_CONTROL_AF_REGIONS);
+    UPDATE(ANDROID_REQUEST_AVAILABLE_REQUEST_KEYS, availableRequestKeys.data(),
+           availableRequestKeys.size());
 
-    const int32_t availableResultKeys[] = {ANDROID_COLOR_CORRECTION_ABERRATION_MODE,
+    std::vector<int32_t> availableResultKeys = {ANDROID_COLOR_CORRECTION_ABERRATION_MODE,
                                            ANDROID_CONTROL_AE_ANTIBANDING_MODE,
                                            ANDROID_CONTROL_AE_EXPOSURE_COMPENSATION,
                                            ANDROID_CONTROL_AE_LOCK,
@@ -568,16 +570,28 @@ status_t ExternalCameraDevice::initDefaultCharsKeys(
                                            ANDROID_NOISE_REDUCTION_MODE,
                                            ANDROID_REQUEST_PIPELINE_DEPTH,
                                            ANDROID_SCALER_CROP_REGION,
+                                           ANDROID_CONTROL_ZOOM_RATIO,
+                                           ANDROID_LENS_FOCAL_LENGTH,
+                                           ANDROID_LENS_APERTURE,
                                            ANDROID_SENSOR_TIMESTAMP,
                                            ANDROID_STATISTICS_FACE_DETECT_MODE,
                                            ANDROID_STATISTICS_HOT_PIXEL_MAP_MODE,
                                            ANDROID_STATISTICS_LENS_SHADING_MAP_MODE,
                                            ANDROID_STATISTICS_SCENE_FLICKER};
-    UPDATE(ANDROID_REQUEST_AVAILABLE_RESULT_KEYS, availableResultKeys,
-           ARRAY_SIZE(availableResultKeys));
+    availableResultKeys.push_back(ANDROID_LENS_STATE);
+    availableResultKeys.push_back(ANDROID_LENS_FOCUS_DISTANCE);
+    if (camss::hasFocusLens(mCfg.cameraIdOffset))
+        availableResultKeys.push_back(ANDROID_CONTROL_AF_REGIONS);
+    UPDATE(ANDROID_REQUEST_AVAILABLE_RESULT_KEYS, availableResultKeys.data(),
+           availableResultKeys.size());
 
-    UPDATE(ANDROID_REQUEST_AVAILABLE_CHARACTERISTICS_KEYS, AVAILABLE_CHARACTERISTICS_KEYS.data(),
-           AVAILABLE_CHARACTERISTICS_KEYS.size());
+    std::vector<int32_t> characteristicsKeys = AVAILABLE_CHARACTERISTICS_KEYS;
+    if (flash) {
+        characteristicsKeys.push_back(ANDROID_FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+        characteristicsKeys.push_back(ANDROID_FLASH_INFO_STRENGTH_DEFAULT_LEVEL);
+    }
+    UPDATE(ANDROID_REQUEST_AVAILABLE_CHARACTERISTICS_KEYS, characteristicsKeys.data(),
+           characteristicsKeys.size());
 
     return OK;
 }
@@ -601,9 +615,16 @@ status_t ExternalCameraDevice::initCameraControlsCharsKeys(
     UPDATE(ANDROID_CONTROL_AE_COMPENSATION_STEP, controlAeCompensationStep,
            ARRAY_SIZE(controlAeCompensationStep));
 
-    // TODO: Check V4L2_CID_AUTO_FOCUS_*.
-    const uint8_t afAvailableModes[] = {ANDROID_CONTROL_AF_MODE_AUTO, ANDROID_CONTROL_AF_MODE_OFF};
-    UPDATE(ANDROID_CONTROL_AF_AVAILABLE_MODES, afAvailableModes, ARRAY_SIZE(afAvailableModes));
+    // Contrast AF in the HAL drives the main camera's VCM; the others are fixed focus.
+    const uint8_t lensAfModes[] = {ANDROID_CONTROL_AF_MODE_OFF, ANDROID_CONTROL_AF_MODE_AUTO,
+                                   ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO,
+                                   ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE};
+    const uint8_t fixedAfModes[] = {ANDROID_CONTROL_AF_MODE_OFF};
+    if (camss::hasFocusLens(mCfg.cameraIdOffset)) {
+        UPDATE(ANDROID_CONTROL_AF_AVAILABLE_MODES, lensAfModes, ARRAY_SIZE(lensAfModes));
+    } else {
+        UPDATE(ANDROID_CONTROL_AF_AVAILABLE_MODES, fixedAfModes, ARRAY_SIZE(fixedAfModes));
+    }
 
     // TODO: V4L2_CID_SCENE_MODE
     const uint8_t availableSceneMode = ANDROID_CONTROL_SCENE_MODE_DISABLED;
@@ -614,11 +635,6 @@ status_t ExternalCameraDevice::initCameraControlsCharsKeys(
     UPDATE(ANDROID_CONTROL_AE_LOCK_AVAILABLE, &aeLockAvailable, 1);
     const uint8_t awbLockAvailable = ANDROID_CONTROL_AWB_LOCK_AVAILABLE_FALSE;
     UPDATE(ANDROID_CONTROL_AWB_LOCK_AVAILABLE, &awbLockAvailable, 1);
-
-    // TODO: V4L2_CID_ZOOM_*
-    const float scalerAvailableMaxDigitalZoom[] = {1};
-    UPDATE(ANDROID_SCALER_AVAILABLE_MAX_DIGITAL_ZOOM, scalerAvailableMaxDigitalZoom,
-           ARRAY_SIZE(scalerAvailableMaxDigitalZoom));
 
     return OK;
 }
@@ -636,7 +652,7 @@ status_t ExternalCameraDevice::initOutputCharsKeys(
 
     // For V4L2_PIX_FMT_Z16
     std::array<int, /*size*/ 1> halDepthFormats{{HAL_PIXEL_FORMAT_Y16}};
-    // For V4L2_PIX_FMT_MJPEG
+    // RAW10 is converted to planar YUV before crop, scale and encode.
     std::array<int, /*size*/ 3> halFormats{{HAL_PIXEL_FORMAT_BLOB, HAL_PIXEL_FORMAT_YCbCr_420_888,
                                             HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED}};
 
@@ -645,7 +661,8 @@ status_t ExternalCameraDevice::initOutputCharsKeys(
             case V4L2_PIX_FMT_Z16:
                 hasDepth = true;
                 break;
-            case V4L2_PIX_FMT_MJPEG:
+            case V4L2_PIX_FMT_SBGGR10P:
+            case V4L2_PIX_FMT_SGBRG10P:
                 hasColor = true;
                 break;
             default:
@@ -670,7 +687,7 @@ status_t ExternalCameraDevice::initOutputCharsKeys(
     }
     if (hasColor) {
         status_t ret =
-                initOutputCharsKeysByFormat(metadata, V4L2_PIX_FMT_MJPEG, halFormats,
+                initOutputCharsKeysByFormat(metadata, mSupportedFormats.front().fourcc, halFormats,
                                             ANDROID_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT,
                                             ANDROID_SCALER_AVAILABLE_STREAM_CONFIGURATIONS,
                                             ANDROID_SCALER_AVAILABLE_MIN_FRAME_DURATIONS,
@@ -688,21 +705,17 @@ status_t ExternalCameraDevice::initOutputCharsKeys(
         return ret;
     }
 
-    SupportedV4L2Format maximumFormat{.width = 0, .height = 0};
-    for (const auto& supportedFormat : mSupportedFormats) {
-        if (supportedFormat.width >= maximumFormat.width &&
-            supportedFormat.height >= maximumFormat.height) {
-            maximumFormat = supportedFormat;
-        }
-    }
-    int32_t activeArraySize[] = {0, 0, static_cast<int32_t>(maximumFormat.width),
-                                 static_cast<int32_t>(maximumFormat.height)};
+    // The arrays are the full sensor mode: still captures use every pixel,
+    // preview and video are scaled from a 2x2-binned copy of it.
+    const auto& sensorMode = camss::mode(mCfg.cameraIdOffset);
+    int32_t activeArraySize[] = {0, 0, static_cast<int32_t>(sensorMode.width),
+                                 static_cast<int32_t>(sensorMode.height)};
     UPDATE(ANDROID_SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE, activeArraySize,
            ARRAY_SIZE(activeArraySize));
     UPDATE(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE, activeArraySize, ARRAY_SIZE(activeArraySize));
 
-    int32_t pixelArraySize[] = {static_cast<int32_t>(maximumFormat.width),
-                                static_cast<int32_t>(maximumFormat.height)};
+    int32_t pixelArraySize[] = {static_cast<int32_t>(sensorMode.width),
+                                static_cast<int32_t>(sensorMode.height)};
     UPDATE(ANDROID_SENSOR_INFO_PIXEL_ARRAY_SIZE, pixelArraySize, ARRAY_SIZE(pixelArraySize));
     return OK;
 }
@@ -763,6 +776,19 @@ status_t ExternalCameraDevice::initOutputCharsKeysByFormat(
         }
     }
 
+    if (fourcc != V4L2_PIX_FMT_Z16) {
+        // JPEG only: the full sensor mode, demosaiced from RAW on capture.
+        unsigned jw, jh;
+        camss::fullJpegSize(camss::mode(mCfg.cameraIdOffset), &jw, &jh);
+        const int32_t fw = static_cast<int32_t>(jw), fh = static_cast<int32_t>(jh);
+        streamConfigurations.insert(streamConfigurations.end(),
+                                    {HAL_PIXEL_FORMAT_BLOB, fw, fh, streamConfigTag});
+        minFrameDurations.insert(minFrameDurations.end(),
+                                 {HAL_PIXEL_FORMAT_BLOB, fw, fh, 1000000000LL / 30});
+        stallDurations.insert(stallDurations.end(),
+                              {HAL_PIXEL_FORMAT_BLOB, fw, fh, 1000000000LL});
+    }
+
     UPDATE(streamConfigurationKey, streamConfigurations.data(), streamConfigurations.size());
 
     UPDATE(minFrameDurationKey, minFrameDurations.data(), minFrameDurations.size());
@@ -790,8 +816,11 @@ status_t ExternalCameraDevice::calculateMinFps(
     std::vector<int32_t> fpsRanges;
     // FPS ranges
     for (const auto& framerate : framerates) {
-        // Empirical: webcams often have close to 2x fps error and cannot support fixed fps range
+        // Keep the preview range. Aperture also needs an exact range to
+        // select the nominal rate of our fixed CAMSS mode for recording.
         fpsRanges.push_back(framerate / 2);
+        fpsRanges.push_back(framerate);
+        fpsRanges.push_back(framerate);
         fpsRanges.push_back(framerate);
     }
     minFps /= 2;
@@ -806,190 +835,6 @@ status_t ExternalCameraDevice::calculateMinFps(
 
 #undef ARRAY_SIZE
 #undef UPDATE
-
-void ExternalCameraDevice::getFrameRateList(int fd, double fpsUpperBound,
-                                            SupportedV4L2Format* format) {
-    format->frameRates.clear();
-
-    v4l2_frmivalenum frameInterval{
-            .index = 0,
-            .pixel_format = format->fourcc,
-            .width = static_cast<__u32>(format->width),
-            .height = static_cast<__u32>(format->height),
-    };
-
-    for (frameInterval.index = 0;
-         TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_ENUM_FRAMEINTERVALS, &frameInterval)) == 0;
-         ++frameInterval.index) {
-        if (frameInterval.type == V4L2_FRMIVAL_TYPE_DISCRETE) {
-            if (frameInterval.discrete.numerator != 0) {
-                SupportedV4L2Format::FrameRate fr = {frameInterval.discrete.numerator,
-                                                     frameInterval.discrete.denominator};
-                double framerate = fr.getFramesPerSecond();
-                if (framerate > fpsUpperBound) {
-                    continue;
-                }
-                ALOGV("index:%d, format:%c%c%c%c, w %d, h %d, framerate %f", frameInterval.index,
-                      frameInterval.pixel_format & 0xFF, (frameInterval.pixel_format >> 8) & 0xFF,
-                      (frameInterval.pixel_format >> 16) & 0xFF,
-                      (frameInterval.pixel_format >> 24) & 0xFF, frameInterval.width,
-                      frameInterval.height, framerate);
-                format->frameRates.push_back(fr);
-            }
-        }
-    }
-
-    if (format->frameRates.empty()) {
-        ALOGE("%s: failed to get supported frame rates for format:%c%c%c%c w %d h %d", __FUNCTION__,
-              frameInterval.pixel_format & 0xFF, (frameInterval.pixel_format >> 8) & 0xFF,
-              (frameInterval.pixel_format >> 16) & 0xFF, (frameInterval.pixel_format >> 24) & 0xFF,
-              frameInterval.width, frameInterval.height);
-    }
-}
-
-void ExternalCameraDevice::updateFpsBounds(
-        int fd, CroppingType cropType,
-        const std::vector<ExternalCameraConfig::FpsLimitation>& fpsLimits,
-        SupportedV4L2Format format, std::vector<SupportedV4L2Format>& outFmts) {
-    double fpsUpperBound = -1.0;
-    for (const auto& limit : fpsLimits) {
-        if (cropType == VERTICAL) {
-            if (format.width <= limit.size.width) {
-                fpsUpperBound = limit.fpsUpperBound;
-                break;
-            }
-        } else {  // HORIZONTAL
-            if (format.height <= limit.size.height) {
-                fpsUpperBound = limit.fpsUpperBound;
-                break;
-            }
-        }
-    }
-    if (fpsUpperBound < 0.f) {
-        return;
-    }
-
-    getFrameRateList(fd, fpsUpperBound, &format);
-    if (!format.frameRates.empty()) {
-        outFmts.push_back(format);
-    }
-}
-
-std::vector<SupportedV4L2Format> ExternalCameraDevice::getCandidateSupportedFormatsLocked(
-        int fd, CroppingType cropType,
-        const std::vector<ExternalCameraConfig::FpsLimitation>& fpsLimits,
-        const std::vector<ExternalCameraConfig::FpsLimitation>& depthFpsLimits,
-        const Size& minStreamSize, bool depthEnabled) {
-    std::vector<SupportedV4L2Format> outFmts;
-    struct v4l2_fmtdesc fmtdesc {
-        .index = 0, .type = V4L2_BUF_TYPE_VIDEO_CAPTURE
-    };
-    int ret = 0;
-    while (ret == 0) {
-        ret = TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc));
-        ALOGV("index:%d,ret:%d, format:%c%c%c%c", fmtdesc.index, ret, fmtdesc.pixelformat & 0xFF,
-              (fmtdesc.pixelformat >> 8) & 0xFF, (fmtdesc.pixelformat >> 16) & 0xFF,
-              (fmtdesc.pixelformat >> 24) & 0xFF);
-
-        if (ret != 0 || (fmtdesc.flags & V4L2_FMT_FLAG_EMULATED)) {
-            // Skip if IOCTL failed, or if the format is emulated
-            fmtdesc.index++;
-            continue;
-        }
-        auto it =
-                std::find(kSupportedFourCCs.begin(), kSupportedFourCCs.end(), fmtdesc.pixelformat);
-        if (it == kSupportedFourCCs.end()) {
-            fmtdesc.index++;
-            continue;
-        }
-
-        // Found supported format
-        v4l2_frmsizeenum frameSize{.index = 0, .pixel_format = fmtdesc.pixelformat};
-        for (; TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &frameSize)) == 0;
-             ++frameSize.index) {
-            if (frameSize.type == V4L2_FRMSIZE_TYPE_DISCRETE) {
-                ALOGV("index:%d, format:%c%c%c%c, w %d, h %d", frameSize.index,
-                      fmtdesc.pixelformat & 0xFF, (fmtdesc.pixelformat >> 8) & 0xFF,
-                      (fmtdesc.pixelformat >> 16) & 0xFF, (fmtdesc.pixelformat >> 24) & 0xFF,
-                      frameSize.discrete.width, frameSize.discrete.height);
-
-                // Disregard h > w formats so all aspect ratio (h/w) <= 1.0
-                // This will simplify the crop/scaling logic down the road
-                if (frameSize.discrete.height > frameSize.discrete.width) {
-                    continue;
-                }
-
-                // Discard all formats which is smaller than minStreamSize
-                if (frameSize.discrete.width < minStreamSize.width ||
-                    frameSize.discrete.height < minStreamSize.height) {
-                    continue;
-                }
-
-                SupportedV4L2Format format{
-                        .width = static_cast<int32_t>(frameSize.discrete.width),
-                        .height = static_cast<int32_t>(frameSize.discrete.height),
-                        .fourcc = fmtdesc.pixelformat};
-
-                if (format.fourcc == V4L2_PIX_FMT_Z16 && depthEnabled) {
-                    updateFpsBounds(fd, cropType, depthFpsLimits, format, outFmts);
-                } else {
-                    updateFpsBounds(fd, cropType, fpsLimits, format, outFmts);
-                }
-            }
-        }
-        fmtdesc.index++;
-    }
-    trimSupportedFormats(cropType, &outFmts);
-    return outFmts;
-}
-
-void ExternalCameraDevice::trimSupportedFormats(CroppingType cropType,
-                                                std::vector<SupportedV4L2Format>* pFmts) {
-    std::vector<SupportedV4L2Format>& sortedFmts = *pFmts;
-    if (cropType == VERTICAL) {
-        std::sort(sortedFmts.begin(), sortedFmts.end(),
-                  [](const SupportedV4L2Format& a, const SupportedV4L2Format& b) -> bool {
-                      if (a.width == b.width) {
-                          return a.height < b.height;
-                      }
-                      return a.width < b.width;
-                  });
-    } else {
-        std::sort(sortedFmts.begin(), sortedFmts.end(),
-                  [](const SupportedV4L2Format& a, const SupportedV4L2Format& b) -> bool {
-                      if (a.height == b.height) {
-                          return a.width < b.width;
-                      }
-                      return a.height < b.height;
-                  });
-    }
-
-    if (sortedFmts.empty()) {
-        ALOGE("%s: input format list is empty!", __FUNCTION__);
-        return;
-    }
-
-    const auto& maxSize = sortedFmts[sortedFmts.size() - 1];
-    float maxSizeAr = ASPECT_RATIO(maxSize);
-
-    // Remove formats that has aspect ratio not croppable from largest size
-    std::vector<SupportedV4L2Format> out;
-    for (const auto& fmt : sortedFmts) {
-        float ar = ASPECT_RATIO(fmt);
-        if (isAspectRatioClose(ar, maxSizeAr)) {
-            out.push_back(fmt);
-        } else if (cropType == HORIZONTAL && ar < maxSizeAr) {
-            out.push_back(fmt);
-        } else if (cropType == VERTICAL && ar > maxSizeAr) {
-            out.push_back(fmt);
-        } else {
-            ALOGV("%s: size (%d,%d) is removed due to unable to crop %s from (%d,%d)", __FUNCTION__,
-                  fmt.width, fmt.height, cropType == VERTICAL ? "vertically" : "horizontally",
-                  maxSize.width, maxSize.height);
-        }
-    }
-    sortedFmts = out;
-}
 
 binder_status_t ExternalCameraDevice::dump(int fd, const char** args, uint32_t numArgs) {
     std::shared_ptr<ExternalCameraDeviceSession> session = mSession.lock();

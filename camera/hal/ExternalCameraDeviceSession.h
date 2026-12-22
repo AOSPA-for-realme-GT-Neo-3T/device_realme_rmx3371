@@ -30,6 +30,8 @@
 #include <fmq/AidlMessageQueue.h>
 #include <utils/Thread.h>
 #include <deque>
+#include "Camss.h"
+#include "Flash.h"
 #include <list>
 
 namespace android {
@@ -167,6 +169,10 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
                      const common::V1_0::helper::CameraMetadata&,
                      std::shared_ptr<BufferRequestThread> bufReqThread);
         ~OutputThread();
+        // The owning session joins the output thread before resetting the route.
+        camss::Route* route = nullptr;
+        // Sensor mode size; set before allocateIntermediateBuffers().
+        Size fullSize{0, 0};
 
         Status allocateIntermediateBuffers(const Size& v4lSize, const Size& thumbSize,
                                            const std::vector<Stream>& streams,
@@ -226,6 +232,17 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
         std::shared_ptr<AllocatedFrame> mYu12ThumbFrame;
         std::unordered_map<Size, std::shared_ptr<AllocatedFrame>, SizeHasher> mIntermediateBuffers;
         std::unordered_map<Size, std::shared_ptr<AllocatedFrame>, SizeHasher> mScaledYu12Frames;
+        camss::Preview mPreview;
+        // Full-size JPEGs: the RAW frame of the request being processed, and the
+        // sensor-size frame it is demosaiced into (only while such a stream exists).
+        const uint8_t* mRawData = nullptr;
+        size_t mRawSize = 0;
+        uint32_t mRawFourcc = 0;
+        std::shared_ptr<AllocatedFrame> mFullFrame;
+        // Full-size JPEG scaled up from a zoomed crop of mFullFrame (allocated on first use).
+        std::shared_ptr<AllocatedFrame> mZoomFrame;
+        // Digital zoom of the request being output (1 = none).
+        float mZoom = 1.0f;
         YCbCrLayout mYu12FrameLayout;
         YCbCrLayout mYu12ThumbFrameLayout;
         std::vector<uint8_t> mMuteTestPatternFrame;
@@ -250,11 +267,12 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
     Status initStatus() const;
     status_t initDefaultRequests();
 
-    status_t fillCaptureResult(common::V1_0::helper::CameraMetadata& md, nsecs_t timestamp);
+    status_t fillCaptureResult(common::V1_0::helper::CameraMetadata& md, nsecs_t timestamp,
+                               const AeResult& ae, const AfResult& af);
     int configureV4l2StreamLocked(const SupportedV4L2Format& fmt, double fps = 0.0);
     int v4l2StreamOffLocked();
 
-    int setV4l2FpsLocked(double fps);
+
 
     std::unique_ptr<V4L2Frame> dequeueV4l2FrameLocked(
             /*out*/ nsecs_t* shutterTs);  // Called with mLock held
@@ -316,7 +334,11 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
 
     // Not protected by mLock, this is almost a const.
     // Setup in constructor, reset in close() after OutputThread is joined
+    camss::Route mRoute;
     unique_fd mV4l2Fd;
+    // Rear cameras: flash and AE state per request (request thread, mLock).
+    camss::FlashControl mFlash;
+    bool mFlashSession = false;
 
     // device is closed either
     //    - closed by user
@@ -332,6 +354,8 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
     SupportedV4L2Format mV4l2StreamingFmt;
     double mV4l2StreamingFps = 0.0;
     size_t mV4L2BufferCount = 0;
+    // VIDIOC_EXPBUF of each V4L2 buffer (-1: none): the GPU reads frames in place.
+    std::vector<unique_fd> mV4l2Dmabufs;
 
     static const int kBufferWaitTimeoutSec = 3;  // TODO: handle long exposure (or not allowing)
     std::mutex mV4l2BufferLock;                  // protect the buffer count and condition below
@@ -352,9 +376,6 @@ class ExternalCameraDeviceSession : public BnCameraDeviceSession, public OutputT
     std::map<int, CirculatingBuffers> mCirculatingBuffers;
     // Protect mCirculatingBuffers, must not lock mLock after acquiring this lock
     mutable Mutex mCbsLock;
-
-    std::mutex mAfTriggerLock;  // protect mAfTrigger
-    bool mAfTrigger = false;
 
     uint32_t mBlobBufferSize = 0;
 
