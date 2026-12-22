@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest for the realme GT Neo 3T (RMX3371) on the ACK android18-7.3 kernel,
+  LineageOS 24.0 with the LineageOS mainline device stack.
+
+  Copy to .repo/local_manifests/ of a lineage-24.0 checkout and run repo sync.
+  See BUILD.md in the device tree.
+
+  Repositories on remote "rmx" carry our changes:
+    device, vendor          our trees (branch lineage-24.0-mainline)
+    forks of upstream repos branch lineage-24.0-rmx3371 = upstream branch + our commits
+-->
+<manifest>
+  <remote name="rmx" fetch="https://github.com/AOSPA-for-realme-GT-Neo-3T" />
+  <remote name="cafebabe" fetch="https://github.com/me-cafebabe-aosp-mainline" revision="lineage-24.0" />
+
+  <!-- RMX3371 device and vendor trees -->
+  <project path="device/realme/rmx3371_mainline" name="device_realme_rmx3371" remote="rmx" revision="lineage-24.0-mainline" />
+  <project path="vendor/realme/rmx3371_mainline" name="vendor_realme_rmx3371" remote="rmx" revision="lineage-24.0-mainline" />
+
+  <!-- LineageOS mainline device stack: forked (our changes on top) -->
+  <project path="device/mainline/qcom-common" name="android_device_mainline_qcom-common" remote="rmx" revision="lineage-24.0-rmx3371" />
+  <project path="hardware/mainline/common" name="android_hardware_mainline_common" remote="rmx" revision="lineage-24.0-rmx3371" />
+  <project path="hardware/mainline/qcom" name="android_hardware_mainline_qcom" remote="rmx" revision="lineage-24.0-rmx3371" />
+  <project path="hardware/linaro/libpm" name="android_hardware_linaro_libpm" remote="rmx" revision="lineage-24.0-rmx3371" />
+
+  <!-- LineageOS mainline device stack: unchanged -->
+  <project path="device/mainline/common" name="LineageOS/android_device_mainline_common" remote="github" revision="lineage-24.0" />
+  <project path="kernel/mainline/configs" name="LineageOS/android_kernel_mainline_configs" remote="github" revision="lineage-24.0" />
+  <project path="vendor/mainline" name="LineageOS/android_vendor_mainline" remote="github" revision="lineage-24.0" />
+  <project path="external/drm_hwcomposer-upstream" name="LineageOS/android_external_drm_hwcomposer-upstream" remote="github" revision="lineage-24.0" />
+  <project path="external/minigbm-upstream" name="LineageOS/android_external_minigbm-upstream" remote="github" revision="lineage-24.0" />
+  <project path="external/linux-firmware-mainline" name="LineageOS/android_external_linux-firmware-mainline" remote="github" revision="lineage-24.0" clone-depth="1" />
+  <project path="external/mesa" name="LineageOS/android_external_mesa" remote="github" revision="lineage-24.0" clone-depth="1" />
+  <project path="external/tinyhal" name="LineageOS/android_external_tinyhal" remote="github" revision="lineage-24.0" />
+  <project path="hardware/sony/timekeep" name="LineageOS/android_hardware_sony_timekeep" remote="github" revision="lineage-24.0" />
+  <project path="external/alsa-lib" name="LineageOS/android_external_alsa-lib" remote="github" revision="lineage-24.0" />
+  <project path="external/alsa-ucm-conf" name="LineageOS/android_external_alsa-ucm-conf" remote="github" revision="lineage-24.0" />
+  <project path="prebuilts/mesa-build-dep" name="LineageOS/android_prebuilts_mesa-build-dep" remote="github" revision="lineage-24.0" clone-depth="1" />
+  <project path="external/libdisplay-info-upstream" name="LineageOS/android_external_libdisplay-info-upstream" remote="github" revision="lineage-24.0" />
+
+  <!-- Sensors (libssc) and RIL (ModemManager + mm-radio): forked -->
+  <project path="external/mainline-hw-deps/libssc" name="android_external_libssc" remote="rmx" revision="lineage-24.0-rmx3371" />
+  <project path="external/mainline-hw-deps/ModemManager" name="android_external_ModemManager" remote="rmx" revision="lineage-24.0-rmx3371" />
+  <project path="hardware/mainline/mm-radio" name="android_hardware_mainline_mm-radio" remote="rmx" revision="lineage-24.0-rmx3371" />
+
+  <!-- Sensors and RIL dependencies: unchanged -->
+  <project path="external/mainline-hw-deps/glib" name="android_external_glib" remote="cafebabe" revision="main" />
+  <project path="external/mainline-hw-deps/libqmi" name="android_external_libqmi" remote="cafebabe" revision="main" />
+  <project path="external/mainline-hw-deps/libqrtr-glib" name="android_external_libqrtr-glib" remote="cafebabe" revision="main" />
+  <project path="external/mainline-hw-deps/protobuf-c" name="android_external_protobuf-c" remote="cafebabe" revision="master" />
+  <project path="external/mainline-hw-deps/dbus" name="android_external_dbus" remote="cafebabe" revision="lineage-24.0" />
+</manifest>
