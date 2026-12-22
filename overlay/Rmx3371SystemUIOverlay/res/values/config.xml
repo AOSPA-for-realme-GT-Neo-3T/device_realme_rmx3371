@@ -6,10 +6,10 @@
          worked in tests, 128 is the middle. -->
     <color name="config_udfpsColor">#ff808080</color>
 
-    <!-- HBM lights the whole panel, so while the finger is down a black layer
-         covers the rest of the screen, dark enough that it keeps its normal
-         brightness (as the stock kernel's dim layer does). The HAL turns HBM
-         on at touch, so the layer shows only while pressed. -->
+    <!-- HBM lights the whole panel, so a black layer brings the rest of the
+         screen back to the user's brightness (as the stock kernel's dim layer
+         does). Stock LineageOS framework dimming shows the layer while the
+         UDFPS overlay is shown. -->
     <bool name="config_udfpsFrameworkDimming">true</bool>
 
     <!-- Stock panel table (oplus,dsi-fod-brightness, backlight 0-2047 to alpha)
