@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <string>
 
 #include <dlfcn.h>
@@ -93,7 +94,10 @@ void notify(const fingerprint_msg_t& msg) {
  * gesture mode), once there is a fingerprint to unlock with.
  */
 constexpr char kFodWake[] = "/sys/bus/i2c/devices/13-0038/fod_wake_enable";
-int sEnumerated;
+/* Enrolled fingerprints, as of the last enumeration, enrollment or removal */
+std::mutex sFidsLock;
+std::set<uint32_t> sFids;
+std::set<uint32_t> sEnumerated;
 
 void setFodWake(bool enable) {
     writeFile(kFodWake, enable ? "1" : "0");
@@ -119,6 +123,8 @@ void onEnroll(void*, uint32_t fid, uint32_t gid, uint32_t remaining) {
     msg.data.enroll.samples_remaining = remaining;
     if (!remaining) {
         endOperation();
+        std::lock_guard<std::mutex> lock(sFidsLock);
+        sFids.insert(fid);
         setFodWake(true);
     }
     notify(msg);
@@ -177,6 +183,11 @@ void onRemoved(void*, uint32_t fid, uint32_t gid, uint32_t remaining) {
     msg.data.removed.finger.fid = fid;
     msg.data.removed.finger.gid = gid;
     msg.data.removed.remaining_templates = remaining;
+    {
+        /* remaining counts this removal only, other fingerprints may exist */
+        std::lock_guard<std::mutex> lock(sFidsLock);
+        if (sFids.erase(fid) && sFids.empty()) setFodWake(false);
+    }
     notify(msg);
 }
 
@@ -186,10 +197,14 @@ void onEnumerate(void*, uint32_t fid, uint32_t gid, uint32_t remaining) {
     msg.data.enumerated.finger.fid = fid;
     msg.data.enumerated.finger.gid = gid;
     msg.data.enumerated.remaining_templates = remaining;
-    if (fid) sEnumerated++;
-    if (!remaining) {
-        setFodWake(sEnumerated > 0);
-        sEnumerated = 0;
+    {
+        std::lock_guard<std::mutex> lock(sFidsLock);
+        if (fid) sEnumerated.insert(fid);
+        if (!remaining) {
+            sFids.swap(sEnumerated);
+            sEnumerated.clear();
+            setFodWake(!sFids.empty());
+        }
     }
     notify(msg);
 }
