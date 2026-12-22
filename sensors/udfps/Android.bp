@@ -1,0 +1,24 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// Backend of the mainline Sensors HAL: the doze UDFPS sensor
+// (org.lineageos.sensor.udfps) fed by the touchscreen's fod_state node.
+
+cc_library_shared {
+    name: "libsensors_udfps",
+    vendor: true,
+    relative_install_path: "hw",
+    srcs: ["UdfpsBackend.cpp"],
+    header_libs: ["//hardware/mainline/common:libsensors_mainline_headers"],
+    shared_libs: [
+        "android.hardware.sensors-V3-ndk",
+        "libbase",
+        "liblog",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fvisibility=hidden",
+    ],
+}
