@@ -28,6 +28,20 @@ Every other repository is plain LineageOS. Fixes that are useful to everyone sho
 upstream (LineageOS Gerrit, the cafebabe GitHub org); once merged, point the manifest back
 at upstream and drop the fork.
 
+## Required platform patch
+
+On kernels from 7.2 on, ClatCoordinator in packages/modules/Connectivity aborts
+system_server (a crash loop) when a BPF pin has a different SELinux context. LineageOS
+change 494663 by Yumi Yukimura (review.lineageos.org, not merged in lineage-24.0 yet)
+logs the mismatch instead. Apply it after every sync until the ROM carries it:
+
+```bash
+git -C packages/modules/Connectivity am \
+  "$PWD"/device/realme/rmx3371_mainline/patches/packages/modules/Connectivity/*.patch
+```
+
+This is the only change the device needs outside its own and forked repositories.
+
 ## Build
 
 ```bash
@@ -37,6 +51,8 @@ mkdir -p .repo/local_manifests
 curl -L -o .repo/local_manifests/rmx3371_mainline.xml \
   https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest/rmx3371_mainline.xml
 repo sync -c -j8 --no-tags
+git -C packages/modules/Connectivity am \
+  "$PWD"/device/realme/rmx3371_mainline/patches/packages/modules/Connectivity/*.patch
 source build/envsetup.sh
 lunch lineage_rmx3371_mainline-cp2a-userdebug
 m
