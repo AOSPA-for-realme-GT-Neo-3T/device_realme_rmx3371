@@ -1,0 +1,13 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Firmware: ueventd fallback (the kernel looks in /vendor/firmware first, firmware_class.path)
+firmware_directories /vendor/firmware/
+modalias_handling enabled
+
+# Fingerprint: QSEECOM TEE (libQSEEComAPI, qsee-supplicant) and the sensor
+/dev/tee0                 0660   system     system
+/dev/teepriv0             0660   system     system
+/dev/jiiov_fp             0660   system     system

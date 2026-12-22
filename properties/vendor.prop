@@ -1,0 +1,13 @@
+# RMX3371 mainline vendor properties
+# (ro.sf.lcd_density comes from TARGET_SCREEN_DENSITY; sys.usb.controller is set by init from /sys/class/udc)
+
+# Remoteproc: the DTS firmware-name paths are used as they are (/vendor/firmware/qcom/sm8250/realme/rmx3371/)
+
+# drm_hwcomposer scans /dev/dri/card0, card1, ... and stops at the first missing node.
+# simpledrm takes card0 at boot and is removed when msm binds, so msm DPU is card1:
+# without this, HWC finds no DRM device and falls back to a 1024x768 headless display.
+vendor.hwc.drm.device=/dev/dri/card1
+
+# Android NETWORK_MODE_NR_LTE_GSM_WCDMA. Carrier, admin and user restrictions
+# and the modem's advertised combinations determine the effective radio mode.
+ro.telephony.default_network=26

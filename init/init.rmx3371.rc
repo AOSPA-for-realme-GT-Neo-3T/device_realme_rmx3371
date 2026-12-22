@@ -1,0 +1,56 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+import /vendor/etc/init/hw/init.mainline.qcom.rc
+
+# Mount
+on fs
+    # Mount everything that does not require fsck
+    mount_all --early
+
+on late-fs
+    # Mount RW partitions which need run fsck
+    mount_all --late
+
+# Remoteprocs (ADSP/CDSP/SLPI) whose firmware was not reachable when the kernel probed them
+# (before /vendor was mounted) are started here; the ones already running are left alone.
+on post-fs
+    # Load before audio inventory and ADSP service enumeration. The voice
+    # front end references q6mvm. No PCM is opened by these actions.
+    insmod /vendor/lib/modules/q6voice-common.ko
+    insmod /vendor/lib/modules/q6mvm.ko
+    insmod /vendor/lib/modules/q6cvs.ko
+    insmod /vendor/lib/modules/q6cvp.ko
+    insmod /vendor/lib/modules/q6voice.ko
+    insmod /vendor/lib/modules/q6voice-dai.ko
+    insmod /vendor/lib/modules/mhi_satellite.ko
+    trigger start_all_remoteproc
+
+# Sensors: vendor.hexagonrpcd-sdsp (hardware/mainline/qcom, class core) serves the SLPI its
+# config/registry from /vendor/etc/hexagonrpcd-root; the SLPI is started by start_all_remoteproc.
+
+# Modem (external SDX55M on PCIe): assemble its firmware set in RAM and load the MHI modules.
+# Logs to the kernel log (tag "sdx55:") and /data/vendor/sdx55/state.
+on post-fs-data
+    # hexagonrpcd -O: writable overlay for the files the SLPI writes (sensor registry)
+    mkdir /data/vendor/hexagonrpcd 0770 system system
+    mkdir /data/vendor/hexagonrpcd/sdsp 0770 system system
+    # (hexagonrpcd drops stale overlay state itself at start: temp.json, and a version
+    # file without registry groups)
+    mkdir /mnt/vendor/sdx55fw 0700 root root
+    mount tmpfs tmpfs /mnt/vendor/sdx55fw mode=0700,uid=0,gid=0,size=16m
+    mkdir /data/vendor/sdx55 0700 root root
+    exec_background u:r:vendor_start_remoteproc:s0 root root -- /vendor/bin/sh /vendor/bin/init.rmx3371.sdx55.sh
+
+# CPU sets (SM8250: CPUs 0-3 Cortex-A55, 4-6 Cortex-A77, 7 Cortex-A77 prime). Until boot
+# completes every set has all 8 CPUs; then the stock realme runtime values. camera-daemon
+# stays 0-7 (stock 0-3): this camera HAL does its ISP work on the CPU and GPU.
+on property:sys.boot_completed=1
+    write /dev/cpuset/top-app/cpus 0-7
+    write /dev/cpuset/foreground/cpus 0-5
+    write /dev/cpuset/foreground_window/cpus 0-5
+    write /dev/cpuset/background/cpus 0-1
+    write /dev/cpuset/system-background/cpus 0-3
+    write /dev/cpuset/restricted/cpus 0-3

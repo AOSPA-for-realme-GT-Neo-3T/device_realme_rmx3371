@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: The LineageOS Project
+    SPDX-License-Identifier: Apache-2.0
+
+    Input devices InputReader must not open. aw8695-haptics is the AW8697 force-feedback
+    device that the vibrator HAL drives; with FF_RUMBLE, InputReader would treat it as an
+    input-device vibrator and read back every EV_FF event the HAL writes.
+-->
+<devices>
+    <device name="aw8695-haptics" />
+</devices>

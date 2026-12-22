@@ -1,0 +1,238 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+DEVICE_PATH := device/realme/rmx3371_mainline
+
+# A/B: set here (product stage) as well, so the mainline option files pick the boot HAL
+# (TARGET_BOOT_HAL) and update_verifier: the realme ABL switches slots when a slot is never
+# marked successful.
+AB_OTA_UPDATER := true
+TARGET_BOOT_HAL := qcom-caf-aidl
+
+# SoC (must be set before mainline/qcom-common is inherited)
+TARGET_QCOM_SOC_FAMILY := sm8250
+
+# Vibrator: AW8697 LRA (kernel aw8695-haptics, an input force-feedback device) through the
+# mainline vibrator HAL (hardware/mainline/common/interfaces/vibrator/mainline, an APEX)
+TARGET_VIBRATOR_HAL := mainline
+# Sensors: mainline sensors HAL, libssc backend (sensors on the SLPI, reached over QMI/QRTR)
+TARGET_SENSORS_HAL := mainline
+TARGET_SUPPORTS_SUSPEND := false
+
+# Light HAL: find the panel backlight (/sys/class/backlight/ae94000.dsi.0)
+TARGET_LIGHT_HAL_SCAN_FOR_BACKLIGHT_DEVICES := true
+
+# Thermal HAL (linaro libpm, reads the kernel thermal zones over thermal netlink). The kernel does
+# the throttling (DT thermal zones); the HAL reports temperatures / thermal status to Android.
+TARGET_THERMAL_HAL := linaro-libpm
+
+# Power HAL: AOSP's example plus double tap to wake (power/)
+TARGET_POWER_HAL := rmx3371
+
+# Inherit from mainline/qcom-common
+$(call inherit-product, device/mainline/qcom-common/mainline_qcom-common.mk)
+
+# A/B (Virtual A/B, as the stock RMX3371 build)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/virtual_ab_ota.mk)
+
+# Audio: mainline AIDL audio HAL with ALSA UCM; base UCM files + the RMX3371 card profile
+TARGET_AUDIO_MAINLINE_UCM_PROFILES := base
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/audio/ucm2/,$(TARGET_COPY_OUT_VENDOR)/etc/alsa/ucm2/)
+
+# Bootanimation
+TARGET_SCREEN_WIDTH := 1080
+TARGET_SCREEN_HEIGHT := 2400
+
+# Dalvik heap
+$(call inherit-product, frameworks/native/build/phone-xhdpi-6144-dalvik-heap.mk)
+
+# Dynamic partitions
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+
+# Input: InputReader stays off the haptics force-feedback device (see the file)
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/input/excluded-input-devices.xml:$(TARGET_COPY_OUT_VENDOR)/etc/excluded-input-devices.xml
+
+# Firmware (from the phone: modem/bluetooth partitions and /vendor/firmware; GPU microcode and
+# ath11k amss/m3 from linux-firmware). Paths match the firmware-name properties in the DTS.
+RMX3371_FW := vendor/realme/rmx3371_mainline/firmware
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*,$(RMX3371_FW)/,$(TARGET_COPY_OUT_VENDOR)/firmware/)
+
+# Built-in drivers that load firmware at probe (before init starts, ~4-7 s) and never retry:
+# ath11k (WiFi), hci_qca (BT), venus, cfg80211 regdb, adreno microcode. The kernel looks in
+# /lib/firmware of the boot ramdisk as a fallback to firmware_class.path, so ship them there too.
+# (The DSPs are started later by start_all_remoteproc from /vendor/firmware.)
+RMX3371_EARLY_FW := \
+    qcom/a650_sqe.fw qcom/a650_gmu.bin qcom/sm8250/realme/rmx3371/a650_zap.mbn \
+    qcom/sm8250/realme/rmx3371/venus.mbn \
+    qca/htbtfw20.tlv qca/htnv20.bin \
+    ath11k/QCA6390/hw2.0/amss.bin ath11k/QCA6390/hw2.0/m3.bin \
+    ath11k/QCA6390/hw2.0/board-2.bin ath11k/QCA6390/hw2.0/board.bin
+PRODUCT_COPY_FILES += \
+    $(foreach f,$(RMX3371_EARLY_FW),$(RMX3371_FW)/$(f):$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/$(f)) \
+    external/linux-firmware-mainline/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db \
+    external/linux-firmware-mainline/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db.p7s
+
+# fstab (vendor + first-stage ramdisk copy)
+PRODUCT_PACKAGES += \
+    fstab.rmx3371 \
+    fstab.rmx3371.ramdisk
+
+# HIDL
+PRODUCT_PACKAGES += \
+    vndservicemanager
+
+# Images
+PRODUCT_BUILD_BOOT_IMAGE := true
+PRODUCT_BUILD_RAMDISK_IMAGE := true
+PRODUCT_BUILD_RECOVERY_IMAGE := true
+PRODUCT_BUILD_SUPER_PARTITION := true
+
+# Init
+PRODUCT_PACKAGES += \
+    init.rmx3371.rc \
+    init.recovery.rmx3371.rc \
+    ueventd.rmx3371.rc
+
+# Kernel (prebuilt, see BoardConfig.mk)
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
+
+# memfd instead of ashmem (kernel has the memfd ashmem shim)
+PRODUCT_PACKAGES += \
+    use_memfd.rc
+
+# Permissions
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
+    frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml \
+    frameworks/native/data/etc/android.hardware.touchscreen.multitouch.jazzhand.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml \
+    frameworks/native/data/etc/android.hardware.usb.accessory.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.accessory.xml
+
+# Scoped storage
+$(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
+
+# Shipping API level
+TARGET_FOLLOWS_LATEST_SHIPPING_API_LEVEL := true
+
+# Thermal HAL configuration (thermal/thermal-rmx3371.json)
+PRODUCT_PACKAGES += \
+    thermal-rmx3371.json
+
+PRODUCT_VENDOR_PROPERTIES += \
+    vendor.thermal.config=thermal-rmx3371.json
+
+# Modem (external SDX55M on PCIe, flashless): MHI modules + boot script (modem/)
+PRODUCT_PACKAGES += \
+    init.rmx3371.sdx55.sh \
+    rmx3371_vendor_firmware_qcom_sdx55m_symlink \
+    qrtr-lookup
+
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*.ko,$(DEVICE_PATH)/prebuilt/modules/,$(TARGET_COPY_OUT_VENDOR)/lib/modules/)
+
+# Sensors (SLPI): hexagonrpcd for the sensors DSP, with the stock sensor configs in the stock layout
+# (the registry parser walks /vendor/etc/sensors/config, 84 files, then /odm/etc/sensor/config, 13
+# files, and keeps each config's mtime keyed by its full path), the stock sns_reg_config, and the
+# downstream socinfo values the configs select on (MTP, soc_id 356). The stock registry in persist (and its
+# sns_reg_version) is the read-only lower layer; when the SLPI rewrites registry groups, the writes
+# go to /data/vendor/hexagonrpcd/sdsp (-O).
+PRODUCT_PACKAGES += \
+    hexagonrpcd_sdsp_phony \
+    rmx3371_vendor_etc_hexagonrpcd-root_sensors_sns_reg_version_symlink
+
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*.json,vendor/realme/rmx3371_mainline/sensors/vendor-config/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/config/) \
+    $(call find-copy-subdir-files,*.json,vendor/realme/rmx3371_mainline/sensors/config/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/odm-config/) \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/sensors/socinfo/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/socinfo/) \
+    $(DEVICE_PATH)/sensors/sns_reg.conf:$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/sns_reg.conf
+
+# The SLPI needs a few seconds after boot: let the libssc backend retry discovery. Worst case is
+# this + 5 s retry pass + ~21 s libssc teardown (two 10 s QMI timeouts, 1 s qrtr) = ~56 s; the HAL
+# starts ~15 s before system_server's sensor wait, whose watchdog fires after 60 s blocked.
+PRODUCT_VENDOR_PROPERTIES += \
+    vendor.sensors.ssc.discovery_wait_ms=30000
+
+# Single-slot AIDL radio over ModemManager's built-in QRTR watcher.
+# UiccController needs a service capability to count slot 0. The data XML
+# includes subscription and radio access. The userdebug build exercises IRadioVoice. MmTel is still absent.
+PRODUCT_PACKAGES += \
+    android.hardware.mm-radio-service \
+    ModemManager \
+    dbus-daemon \
+    rmx3371-dbus.conf \
+    rmx3371-modem-manager.rc \
+    mm_udev_rules_candidate \
+    mm_udev_rules_qcom_soc
+
+PRODUCT_PACKAGES_DEBUG += \
+    rmx3371-imsdcm \
+    mmcli \
+    ssccli \
+    media-ctl \
+    v4l2-ctl
+
+PRODUCT_COPY_FILES += \
+    $(foreach f,telephony.data telephony.messaging sensor.light sensor.proximity,frameworks/native/data/etc/android.hardware.$(f).xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.$(f).xml)
+
+# Engineering only. Allow Android to reach IRadioVoice over ModemManager.
+# No android.hardware.telephony.ims until there is an Android MmTel service.
+ifneq (,$(filter eng userdebug,$(TARGET_BUILD_VARIANT)))
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.telephony.calling.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.calling.xml
+endif
+
+# Soong namespaces
+PRODUCT_SOONG_NAMESPACES += \
+    $(DEVICE_PATH) \
+    kernel/mainline/configs
+
+# VINTF
+TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true
+
+# Internal CAMSS provider and external SDX55 configuration service.
+PRODUCT_PACKAGES += \
+    Rmx3371ApertureOverlay \
+    android.hardware.camera.provider-service.rmx3371 \
+    rmx3371-mcfg-reader
+
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
+    frameworks/native/data/etc/android.hardware.camera.flash-autofocus.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.flash-autofocus.xml \
+    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
+
+# Generic IMS / VoWiFi stack (CarrierSettings, ImsStack, Iwlan, QNS)
+$(call inherit-product, hardware/lineage/generic-ims/ims.mk)
+
+# Fingerprint: JIIOV 0301 under-display optical sensor. AIDL HAL on the stock
+# library (anc.hal.so) through the upstream QSEECOM TEE driver; the TA
+# (ancap64) is in /vendor/firmware, its listeners are qsee-supplicant.
+PRODUCT_PACKAGES += \
+    android.hardware.biometrics.fingerprint-service.rmx3371 \
+    anc.hal \
+    libQSEEComAPI \
+    libion.rmx3371 \
+    qsee-supplicant \
+    Rmx3371SystemUIOverlay
+
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.fingerprint.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.fingerprint.xml
+
+PRODUCT_VENDOR_PROPERTIES += \
+    persist.vendor.fingerprint.type=udfps_optical \
+    persist.vendor.fingerprint.sensor_location=540|2192|94
+
+# Touchscreen gestures while the panel is off: double tap to wake (Power HAL)
+PRODUCT_PACKAGES += \
+    android.hardware.power-service.rmx3371 \
+    Rmx3371FrameworkOverlay
+
+# Screen-off fingerprint unlock: doze UDFPS sensor (sensors/udfps) fed by the
+# touchscreen; SystemUI's doze service shows the fingerprint icon only.
+PRODUCT_PACKAGES += \
+    libsensors_udfps
+PRODUCT_VENDOR_PROPERTIES += \
+    vendor.sensors.backends=libssc,iio,udfps
