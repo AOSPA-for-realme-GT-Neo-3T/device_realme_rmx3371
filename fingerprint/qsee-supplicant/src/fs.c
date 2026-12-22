@@ -36,6 +36,65 @@ static int fail(void *buffer, uint32_t command)
 	return reply(buffer, command, -1);
 }
 
+/* MinkIPC fs_msg.h tz_stat / tz_file_fstat_rsp_t (also lstat). */
+struct qs_tz_stat {
+	uint64_t st_dev;
+	unsigned char pad0[4];
+	uint32_t st_ino32;
+	uint32_t st_mode;
+	uint32_t st_nlink;
+	uint32_t st_uid;
+	uint32_t st_gid;
+	uint64_t st_rdev;
+	unsigned char pad3[4];
+	int64_t st_size;
+	uint32_t st_blksize;
+	uint64_t st_blocks;
+	uint32_t st_atim, st_atim_nsec;
+	uint32_t st_mtim, st_mtim_nsec;
+	uint32_t st_ctim, st_ctim_nsec;
+	uint64_t st_ino;
+} __attribute__((packed));
+
+struct qs_fs_stat_response {
+	uint32_t command;
+	struct qs_tz_stat buf;
+	int32_t ret;
+} __attribute__((packed));
+
+_Static_assert(sizeof(struct qs_tz_stat) == 96, "tz_stat layout");
+
+static int stat_reply(void *buffer, uint32_t command, const struct stat *st)
+{
+	struct qs_fs_stat_response *r = buffer;
+
+	memset(r, 0, sizeof(*r));
+	r->command = command;
+	if (!st) {
+		last_error = errno;
+		r->ret = -1;
+		return 0;
+	}
+	r->buf.st_dev = st->st_dev;
+	r->buf.st_mode = st->st_mode;
+	r->buf.st_nlink = st->st_nlink;
+	r->buf.st_uid = st->st_uid;
+	r->buf.st_gid = st->st_gid;
+	r->buf.st_rdev = st->st_rdev;
+	r->buf.st_size = st->st_size;
+	r->buf.st_blksize = st->st_blksize;
+	r->buf.st_blocks = st->st_blocks;
+	r->buf.st_atim = st->st_atim.tv_sec;
+	r->buf.st_atim_nsec = st->st_atim.tv_nsec;
+	r->buf.st_mtim = st->st_mtim.tv_sec;
+	r->buf.st_mtim_nsec = st->st_mtim.tv_nsec;
+	r->buf.st_ctim = st->st_ctim.tv_sec;
+	r->buf.st_ctim_nsec = st->st_ctim.tv_nsec;
+	r->buf.st_ino = st->st_ino;
+	r->ret = 0;
+	return 0;
+}
+
 static struct fs_handle *lookup(int id)
 {
 	struct fs_handle *handle;
@@ -126,6 +185,18 @@ int qs_fs_dispatch(struct qs_store *s, void *buffer, size_t size)
 	if (!s || !buffer || size < QS_FS_BUFFER_SIZE)
 		return -EINVAL;
 	command = path_request->command;
+	if (getenv("QS_TRACE")) {
+		if (command == QS_FS_OPEN || command == QS_FS_CREAT ||
+		    command == QS_FS_UNLINK || command == QS_FS_REMOVE ||
+		    command == QS_FS_RMDIR || command == QS_FS_MKDIR ||
+		    command == QS_FS_RENAME)
+			fprintf(stderr, "event=fs cmd=0x%x path=\"%.*s\"%s\n", command,
+				(int)QS_PROTOCOL_NAME_SIZE, path_request->pathname,
+				command == QS_FS_OPEN ? (open_request->flags & O_CREAT ?
+				" create" : "") : "");
+		else
+			fprintf(stderr, "event=fs cmd=0x%x fd=%d\n", command, fd_request->fd);
+	}
 	switch (command) {
 	case QS_FS_OPEN:
 		if (normalize(open_request->pathname, path, sizeof(path)))
@@ -243,6 +314,38 @@ int qs_fs_dispatch(struct qs_store *s, void *buffer, size_t size)
 		close(parent);
 		close(parent2);
 		return rc ? fail(buffer, command) : reply(buffer, command, 0);
+	case QS_FS_FSTAT:
+		h = lookup(fd_request->fd);
+		if (!h)
+			return stat_reply(buffer, command, NULL);
+		{
+			struct stat st;
+
+			if (fstat(h->host_fd, &st))
+				return stat_reply(buffer, command, NULL);
+			return stat_reply(buffer, command, &st);
+		}
+	case QS_FS_LSTAT:
+		if (normalize(path_request->pathname, path, sizeof(path)) ||
+		    qs_open_parent(s, path, false, &parent, leaf, sizeof(leaf)))
+			return stat_reply(buffer, command, NULL);
+		{
+			struct stat st;
+
+			rc = fstatat(parent, leaf, &st, AT_SYMLINK_NOFOLLOW);
+			close(parent);
+			return stat_reply(buffer, command, rc ? NULL : &st);
+		}
+	case QS_FS_TESTDIR:
+		if (normalize(path_request->pathname, path, sizeof(path)) ||
+		    qs_open_parent(s, path, false, &parent, leaf, sizeof(leaf)))
+			return fail(buffer, command);
+		fd = openat(parent, leaf, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+		close(parent);
+		if (fd < 0)
+			return fail(buffer, command);
+		close(fd);
+		return reply(buffer, command, 0);
 	case QS_FS_GET_ERRNO:
 		return reply(buffer, command, last_error);
 	case QS_FS_END:

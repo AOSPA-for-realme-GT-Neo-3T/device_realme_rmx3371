@@ -7,6 +7,7 @@
 #include <linux/openat2.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -161,12 +162,18 @@ int qs_gpfs_dispatch(struct qs_store *store, void *buffer, size_t size)
 		gp_reply(buffer, command, errno, 0);
 		return 0;
 	}
+	if (getenv("QS_TRACE"))
+		fprintf(stderr, "event=gpfs cmd=%u op=%s path=\"%s\" off=%d len=%u\n",
+			command, (const char *[]){"read", "write", "remove", "rename"}[command % 4],
+			path, command % 4 < 2 ? read_request->offset : 0,
+			command % 4 < 2 ? read_request->count : 0);
 	offset = 0;
 	length = 0;
 	if (command % 4 == 0 || command % 4 == 1) {
 		offset = read_request->offset;
 		length = read_request->count;
-		if (offset < 0 || length > QS_GPFS_DATA_SIZE ||
+		/* QSEE sizes chunks from the registered buffer (patch by Timo, 0092/0001). */
+		if (offset < 0 ||
 		    (command % 4 == 0 &&
 		     (size_t)length > size - offsetof(struct qs_gpfs_io_response, data)) ||
 		    (command % 4 == 1 &&

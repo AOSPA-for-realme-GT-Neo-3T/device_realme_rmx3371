@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <linux/tee.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -91,6 +92,9 @@ static int serve_qseecom(struct qs_store *store, const struct qs_service *servic
 		send->ret = 1; send->num_params = 1;
 		if (selected && !selected->service->dispatch(store, selected->memory.address,
 							 selected->memory.size)) send->ret = 0;
+		if (getenv("QS_TRACE") || !selected)
+			fprintf(stderr, "event=request id=%u ret=%u%s\n", recv->func, send->ret,
+				selected ? "" : " (no such service)");
 		send_params[0].attr = TEE_IOCTL_PARAM_ATTR_TYPE_VALUE_OUTPUT;
 		send_params[0].a = recv_params[0].a;
 		data.buf_ptr = (uintptr_t)send_storage; data.buf_len = sizeof(send_storage);
