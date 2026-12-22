@@ -66,14 +66,15 @@ ndk::ScopedAStatus Session::enroll(const HardwareAuthToken& hat,
 
 ndk::ScopedAStatus Session::authenticate(int64_t operationId,
                                          std::shared_ptr<ICancellationSignal>* out) {
-    checkSensorLockout();
+    *out = SharedRefBase::make<CancellationSignal>(this);
+    if (checkSensorLockout()) return ndk::ScopedAStatus::ok();
+
     int error = mDevice->authenticate(mDevice, operationId, mUserId);
     if (error) {
         ALOGE("authenticate failed: %d", error);
         mCb->onError(Error::UNABLE_TO_PROCESS, error);
     }
 
-    *out = SharedRefBase::make<CancellationSignal>(this);
     return ndk::ScopedAStatus::ok();
 }
 
