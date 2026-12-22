@@ -1,4 +1,4 @@
 runtime_resource_overlay {
-    name: "Rmx3371FrameworkOverlay",
+    name: "SpartanFrameworkOverlay",
     product_specific: true,
 }

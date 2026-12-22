@@ -151,7 +151,7 @@ GpuIsp::Impl::~Impl() {
 
 bool GpuIsp::Impl::init() {
     auto app = vk<VkApplicationInfo>(VK_STRUCTURE_TYPE_APPLICATION_INFO);
-    app.pApplicationName = "rmx3371-camera-isp";
+    app.pApplicationName = "spartan-camera-isp";
     app.apiVersion = VK_API_VERSION_1_1;
     auto ici = vk<VkInstanceCreateInfo>(VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO);
     ici.pApplicationInfo = &app;

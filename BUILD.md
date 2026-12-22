@@ -37,7 +37,7 @@ logs the mismatch instead. Apply it after every sync until the ROM carries it:
 
 ```bash
 git -C packages/modules/Connectivity am \
-  "$PWD"/device/realme/rmx3371_mainline/patches/packages/modules/Connectivity/*.patch
+  "$PWD"/device/realme/spartan_mainline/patches/packages/modules/Connectivity/*.patch
 ```
 
 This is the only change the device needs outside its own and forked repositories.
@@ -48,13 +48,13 @@ This is the only change the device needs outside its own and forked repositories
 mkdir lineage && cd lineage
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
-curl -L -o .repo/local_manifests/rmx3371_mainline.xml \
-  https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest/rmx3371_mainline.xml
+curl -L -o .repo/local_manifests/spartan_mainline.xml \
+  https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest/spartan_mainline.xml
 repo sync -c -j8 --no-tags
 git -C packages/modules/Connectivity am \
-  "$PWD"/device/realme/rmx3371_mainline/patches/packages/modules/Connectivity/*.patch
+  "$PWD"/device/realme/spartan_mainline/patches/packages/modules/Connectivity/*.patch
 source build/envsetup.sh
-lunch lineage_rmx3371_mainline-cp2a-userdebug
+lunch lineage_spartan_mainline-cp2a-userdebug
 m
 ```
 
@@ -63,8 +63,8 @@ m
 `repo sync` can drop uncommitted work. From the top of the checkout:
 
 ```bash
-device/realme/rmx3371_mainline/tools/rom-changes.sh               # list
-device/realme/rmx3371_mainline/tools/rom-changes.sh --save ~/rc   # list and save patches
+device/realme/spartan_mainline/tools/rom-changes.sh               # list
+device/realme/spartan_mainline/tools/rom-changes.sh --save ~/rc   # list and save patches
 ```
 
 `OURS` means one of our repositories (manifest remote `rmx`): commit there and push.

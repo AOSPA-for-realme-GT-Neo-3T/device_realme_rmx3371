@@ -4,8 +4,8 @@
 #
 
 PRODUCT_MAKEFILES := \
-    lineage_rmx3371_mainline:$(LOCAL_DIR)/lineage_rmx3371_mainline.mk
+    lineage_spartan_mainline:$(LOCAL_DIR)/lineage_spartan_mainline.mk
 
 COMMON_LUNCH_CHOICES := \
-    lineage_rmx3371_mainline-userdebug \
-    lineage_rmx3371_mainline-eng
+    lineage_spartan_mainline-userdebug \
+    lineage_spartan_mainline-eng

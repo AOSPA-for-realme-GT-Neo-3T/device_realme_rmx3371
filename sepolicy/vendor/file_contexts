@@ -2,12 +2,12 @@
 /(vendor|system/vendor)/bin/ModemManager                            u:object_r:vendor_rmx_modemmanager_exec:s0
 /(vendor|system/vendor)/bin/dbus-daemon                             u:object_r:vendor_rmx_dbus_exec:s0
 /data/vendor/dbus(/.*)?                                            u:object_r:vendor_rmx_dbus_data_file:s0
-/(vendor|system/vendor)/bin/rmx3371-mcfg-reader u:object_r:vendor_rmx_mcfg_exec:s0
-/(vendor|system/vendor)/bin/hw/android\.hardware\.camera\.provider-service\.rmx3371 u:object_r:hal_camera_default_exec:s0
-/(vendor|system/vendor)/bin/rmx3371-imsdcm u:object_r:vendor_rmx_imsdcm_exec:s0
+/(vendor|system/vendor)/bin/spartan-mcfg-reader u:object_r:vendor_rmx_mcfg_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.camera\.provider-service\.spartan u:object_r:hal_camera_default_exec:s0
+/(vendor|system/vendor)/bin/spartan-imsdcm u:object_r:vendor_rmx_imsdcm_exec:s0
 
 # Fingerprint (SELinux is permissive on this ROM; these give the services their domains)
-/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.rmx3371 u:object_r:hal_fingerprint_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.spartan u:object_r:hal_fingerprint_default_exec:s0
 /(vendor|system/vendor)/bin/qsee-supplicant u:object_r:tee_exec:s0
 /data/vendor/qsee(/.*)?                     u:object_r:tee_data_file:s0
 /data/vendor/fingerprint(/.*)?              u:object_r:fingerprint_vendor_data_file:s0

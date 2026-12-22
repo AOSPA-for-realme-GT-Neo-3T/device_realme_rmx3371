@@ -4,28 +4,28 @@
 //
 
 prebuilt_etc {
-    name: "fstab.rmx3371",
-    src: "fstab.rmx3371",
+    name: "fstab.spartan",
+    src: "fstab.spartan",
     vendor: true,
     ramdisk_available: true,
 }
 
 prebuilt_etc {
-    name: "init.rmx3371.rc",
-    src: "init.rmx3371.rc",
+    name: "init.spartan.rc",
+    src: "init.spartan.rc",
     sub_dir: "init/hw",
     vendor: true,
 }
 
 prebuilt_etc {
-    name: "init.recovery.rmx3371.rc",
-    src: "init.recovery.rmx3371.rc",
+    name: "init.recovery.spartan.rc",
+    src: "init.recovery.spartan.rc",
     sub_dir: "init",
     recovery: true,
 }
 
 prebuilt_etc {
-    name: "ueventd.rmx3371.rc",
-    src: "ueventd.rmx3371.rc",
+    name: "ueventd.spartan.rc",
+    src: "ueventd.spartan.rc",
     vendor: true,
 }

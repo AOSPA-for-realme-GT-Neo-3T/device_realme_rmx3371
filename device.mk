@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-DEVICE_PATH := device/realme/rmx3371_mainline
+DEVICE_PATH := device/realme/spartan_mainline
 
 # A/B: set here (product stage) as well, so the mainline option files pick the boot HAL
 # (TARGET_BOOT_HAL) and update_verifier: the realme ABL switches slots when a slot is never
@@ -29,7 +29,7 @@ TARGET_LIGHT_HAL_SCAN_FOR_BACKLIGHT_DEVICES := true
 TARGET_THERMAL_HAL := linaro-libpm
 
 # Power HAL: AOSP's example plus double tap to wake (power/)
-TARGET_POWER_HAL := rmx3371
+TARGET_POWER_HAL := spartan
 
 # Inherit from mainline/qcom-common
 $(call inherit-product, device/mainline/qcom-common/mainline_qcom-common.mk)
@@ -58,29 +58,29 @@ PRODUCT_COPY_FILES += \
 
 # Firmware (from the phone: modem/bluetooth partitions and /vendor/firmware; GPU microcode and
 # ath11k amss/m3 from linux-firmware). Paths match the firmware-name properties in the DTS.
-RMX3371_FW := vendor/realme/rmx3371_mainline/firmware
+SPARTAN_FW := vendor/realme/spartan_mainline/firmware
 PRODUCT_COPY_FILES += \
-    $(call find-copy-subdir-files,*,$(RMX3371_FW)/,$(TARGET_COPY_OUT_VENDOR)/firmware/)
+    $(call find-copy-subdir-files,*,$(SPARTAN_FW)/,$(TARGET_COPY_OUT_VENDOR)/firmware/)
 
 # Built-in drivers that load firmware at probe (before init starts, ~4-7 s) and never retry:
 # ath11k (WiFi), hci_qca (BT), venus, cfg80211 regdb, adreno microcode. The kernel looks in
 # /lib/firmware of the boot ramdisk as a fallback to firmware_class.path, so ship them there too.
 # (The DSPs are started later by start_all_remoteproc from /vendor/firmware.)
-RMX3371_EARLY_FW := \
+SPARTAN_EARLY_FW := \
     qcom/a650_sqe.fw qcom/a650_gmu.bin qcom/sm8250/realme/rmx3371/a650_zap.mbn \
     qcom/sm8250/realme/rmx3371/venus.mbn \
     qca/htbtfw20.tlv qca/htnv20.bin \
     ath11k/QCA6390/hw2.0/amss.bin ath11k/QCA6390/hw2.0/m3.bin \
     ath11k/QCA6390/hw2.0/board-2.bin ath11k/QCA6390/hw2.0/board.bin
 PRODUCT_COPY_FILES += \
-    $(foreach f,$(RMX3371_EARLY_FW),$(RMX3371_FW)/$(f):$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/$(f)) \
+    $(foreach f,$(SPARTAN_EARLY_FW),$(SPARTAN_FW)/$(f):$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/$(f)) \
     external/linux-firmware-mainline/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db \
     external/linux-firmware-mainline/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db.p7s
 
 # fstab (vendor + first-stage ramdisk copy)
 PRODUCT_PACKAGES += \
-    fstab.rmx3371 \
-    fstab.rmx3371.ramdisk
+    fstab.spartan \
+    fstab.spartan.ramdisk
 
 # HIDL
 PRODUCT_PACKAGES += \
@@ -94,9 +94,9 @@ PRODUCT_BUILD_SUPER_PARTITION := true
 
 # Init
 PRODUCT_PACKAGES += \
-    init.rmx3371.rc \
-    init.recovery.rmx3371.rc \
-    ueventd.rmx3371.rc
+    init.spartan.rc \
+    init.recovery.spartan.rc \
+    ueventd.spartan.rc
 
 # Kernel (prebuilt, see BoardConfig.mk)
 PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
@@ -118,17 +118,17 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
 # Shipping API level
 TARGET_FOLLOWS_LATEST_SHIPPING_API_LEVEL := true
 
-# Thermal HAL configuration (thermal/thermal-rmx3371.json)
+# Thermal HAL configuration (thermal/thermal-spartan.json)
 PRODUCT_PACKAGES += \
-    thermal-rmx3371.json
+    thermal-spartan.json
 
 PRODUCT_VENDOR_PROPERTIES += \
-    vendor.thermal.config=thermal-rmx3371.json
+    vendor.thermal.config=thermal-spartan.json
 
 # Modem (external SDX55M on PCIe, flashless): MHI modules + boot script (modem/)
 PRODUCT_PACKAGES += \
-    init.rmx3371.sdx55.sh \
-    rmx3371_vendor_firmware_qcom_sdx55m_symlink \
+    init.spartan.sdx55.sh \
+    spartan_vendor_firmware_qcom_sdx55m_symlink \
     qrtr-lookup
 
 PRODUCT_COPY_FILES += \
@@ -142,11 +142,11 @@ PRODUCT_COPY_FILES += \
 # go to /data/vendor/hexagonrpcd/sdsp (-O).
 PRODUCT_PACKAGES += \
     hexagonrpcd_sdsp_phony \
-    rmx3371_vendor_etc_hexagonrpcd-root_sensors_sns_reg_version_symlink
+    spartan_vendor_etc_hexagonrpcd-root_sensors_sns_reg_version_symlink
 
 PRODUCT_COPY_FILES += \
-    $(call find-copy-subdir-files,*.json,vendor/realme/rmx3371_mainline/sensors/vendor-config/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/config/) \
-    $(call find-copy-subdir-files,*.json,vendor/realme/rmx3371_mainline/sensors/config/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/odm-config/) \
+    $(call find-copy-subdir-files,*.json,vendor/realme/spartan_mainline/sensors/vendor-config/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/config/) \
+    $(call find-copy-subdir-files,*.json,vendor/realme/spartan_mainline/sensors/config/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/odm-config/) \
     $(call find-copy-subdir-files,*,$(DEVICE_PATH)/sensors/socinfo/,$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/socinfo/) \
     $(DEVICE_PATH)/sensors/sns_reg.conf:$(TARGET_COPY_OUT_VENDOR)/etc/hexagonrpcd-root/sensors/sns_reg.conf
 
@@ -163,13 +163,13 @@ PRODUCT_PACKAGES += \
     android.hardware.mm-radio-service \
     ModemManager \
     dbus-daemon \
-    rmx3371-dbus.conf \
-    rmx3371-modem-manager.rc \
+    spartan-dbus.conf \
+    spartan-modem-manager.rc \
     mm_udev_rules_candidate \
     mm_udev_rules_qcom_soc
 
 PRODUCT_PACKAGES_DEBUG += \
-    rmx3371-imsdcm \
+    spartan-imsdcm \
     mmcli \
     ssccli \
     media-ctl \
@@ -195,9 +195,9 @@ TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true
 
 # Internal CAMSS provider and external SDX55 configuration service.
 PRODUCT_PACKAGES += \
-    Rmx3371ApertureOverlay \
-    android.hardware.camera.provider-service.rmx3371 \
-    rmx3371-mcfg-reader
+    SpartanApertureOverlay \
+    android.hardware.camera.provider-service.spartan \
+    spartan-mcfg-reader
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
@@ -211,12 +211,12 @@ $(call inherit-product, hardware/lineage/generic-ims/ims.mk)
 # library (anc.hal.so) through the upstream QSEECOM TEE driver; the TA
 # (ancap64) is in /vendor/firmware, its listeners are qsee-supplicant.
 PRODUCT_PACKAGES += \
-    android.hardware.biometrics.fingerprint-service.rmx3371 \
+    android.hardware.biometrics.fingerprint-service.spartan \
     anc.hal \
     libQSEEComAPI \
-    libion.rmx3371 \
+    libion.spartan \
     qsee-supplicant \
-    Rmx3371SystemUIOverlay
+    SpartanSystemUIOverlay
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.fingerprint.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.fingerprint.xml
@@ -227,8 +227,8 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 # Touchscreen gestures while the panel is off: double tap to wake (Power HAL)
 PRODUCT_PACKAGES += \
-    android.hardware.power-service.rmx3371 \
-    Rmx3371FrameworkOverlay
+    android.hardware.power-service.spartan \
+    SpartanFrameworkOverlay
 
 # Screen-off fingerprint unlock: doze UDFPS sensor (sensors/udfps) fed by the
 # touchscreen; SystemUI's doze service shows the fingerprint icon only.

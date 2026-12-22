@@ -4,7 +4,7 @@
 //
 
 prebuilt_etc {
-    name: "thermal-rmx3371.json",
-    src: "thermal-rmx3371.json",
+    name: "thermal-spartan.json",
+    src: "thermal-spartan.json",
     vendor: true,
 }

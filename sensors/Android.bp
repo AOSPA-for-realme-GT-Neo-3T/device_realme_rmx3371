@@ -8,7 +8,7 @@
 // finds no version, rebuilds its whole registry at every boot and only offers its sensors
 // once that is done (b12: after 285 s). hexagonrpcd prefers this path when it exists.
 install_symlink {
-    name: "rmx3371_vendor_etc_hexagonrpcd-root_sensors_sns_reg_version_symlink",
+    name: "spartan_vendor_etc_hexagonrpcd-root_sensors_sns_reg_version_symlink",
     vendor: true,
     installed_location: "etc/hexagonrpcd-root/sensors/sns_reg_version",
     symlink_target: "/mnt/vendor/persist/sensors/registry/sns_reg_version",

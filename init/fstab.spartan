@@ -19,7 +19,7 @@ odm                            /odm                 ext4   ro,barrier=1,discard 
 # Persist: read-only (calibration, MAC addresses); init.mainline.qcom.rc puts a RAM overlay on top
 /dev/block/by-name/persist     /mnt/vendor/persist  ext4   ro,noatime,nosuid,nodev                                  wait
 
-# Modem partition (FAT, read-only): SDX55M firmware images for init.rmx3371.sdx55.sh
+# Modem partition (FAT, read-only): SDX55M firmware images for init.spartan.sdx55.sh
 /dev/block/by-name/modem       /vendor/firmware_mnt vfat   ro,shortname=lower,uid=0,gid=1000,dmask=227,fmask=337,context=u:object_r:vendor_firmware_file:s0   wait,slotselect
 /dev/block/by-name/dsp         /vendor/dsp          ext4   ro,nosuid,nodev,barrier=1,context=u:object_r:adsprpcd_file:s0   wait,slotselect
 

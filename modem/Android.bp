@@ -4,30 +4,30 @@
 //
 
 sh_binary {
-    name: "init.rmx3371.sdx55.sh",
-    src: "init.rmx3371.sdx55.sh",
+    name: "init.spartan.sdx55.sh",
+    src: "init.spartan.sdx55.sh",
     vendor: true,
 }
 
 // qcom/sdx55m/* is requested by mhi_pci_generic (SBL) and mhi_sahara (all other images):
-// the set is assembled at boot in a RAM tmpfs by init.rmx3371.sdx55.sh
+// the set is assembled at boot in a RAM tmpfs by init.spartan.sdx55.sh
 install_symlink {
-    name: "rmx3371_vendor_firmware_qcom_sdx55m_symlink",
+    name: "spartan_vendor_firmware_qcom_sdx55m_symlink",
     vendor: true,
     installed_location: "firmware/qcom/sdx55m",
     symlink_target: "/mnt/vendor/sdx55fw",
 }
 
 prebuilt_etc {
-    name: "rmx3371-dbus.conf",
+    name: "spartan-dbus.conf",
     vendor: true,
-    src: "rmx3371-dbus.conf",
+    src: "spartan-dbus.conf",
     relative_install_path: "dbus-1",
 }
 
 prebuilt_etc {
-    name: "rmx3371-modem-manager.rc",
+    name: "spartan-modem-manager.rc",
     vendor: true,
-    src: "rmx3371-modem-manager.rc",
+    src: "spartan-modem-manager.rc",
     relative_install_path: "init",
 }

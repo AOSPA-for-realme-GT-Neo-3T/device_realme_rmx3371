@@ -42,7 +42,7 @@ on post-fs-data
     mkdir /mnt/vendor/sdx55fw 0700 root root
     mount tmpfs tmpfs /mnt/vendor/sdx55fw mode=0700,uid=0,gid=0,size=16m
     mkdir /data/vendor/sdx55 0700 root root
-    exec_background u:r:vendor_start_remoteproc:s0 root root -- /vendor/bin/sh /vendor/bin/init.rmx3371.sdx55.sh
+    exec_background u:r:vendor_start_remoteproc:s0 root root -- /vendor/bin/sh /vendor/bin/init.spartan.sdx55.sh
 
 # CPU sets (SM8250: CPUs 0-3 Cortex-A55, 4-6 Cortex-A77, 7 Cortex-A77 prime). Until boot
 # completes every set has all 8 CPUs; then the stock realme runtime values. camera-daemon

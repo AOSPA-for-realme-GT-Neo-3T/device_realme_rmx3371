@@ -11,10 +11,10 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
 
 # Inherit from device
-$(call inherit-product, device/realme/rmx3371_mainline/device.mk)
+$(call inherit-product, device/realme/spartan_mainline/device.mk)
 
-PRODUCT_NAME := lineage_rmx3371_mainline
-PRODUCT_DEVICE := rmx3371_mainline
+PRODUCT_NAME := lineage_spartan_mainline
+PRODUCT_DEVICE := spartan_mainline
 PRODUCT_BRAND := realme
 PRODUCT_MANUFACTURER := realme
 PRODUCT_MODEL := RMX3371

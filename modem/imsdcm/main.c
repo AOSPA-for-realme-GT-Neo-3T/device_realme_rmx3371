@@ -293,7 +293,7 @@ int main(int argc,char **argv){
     android_mode=auto_mode || (argc==2 && !strcmp(argv[1],"--android"));
 #ifdef __ANDROID__
     char device[PROP_VALUE_MAX];
-    if(__system_property_get("ro.product.device",device)<=0 || strcmp(device,"rmx3371_mainline"))return 2;
+    if(__system_property_get("ro.product.device",device)<=0 || strcmp(device,"spartan_mainline"))return 2;
     if(argc==2 && !strcmp(argv[1],"--status"))return ims_status();
     // Both init actions run in the vendor domain. The shell never sets
     // vendor properties. The stop flag cancels the current session only.

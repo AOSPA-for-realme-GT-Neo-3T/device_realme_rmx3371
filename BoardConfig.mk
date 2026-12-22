@@ -6,8 +6,8 @@
 # Modelled on device/xiaomi/mi7150-mainline (LineageOS, Linux 7.2) and the
 # stock-kernel RMX3371 tree (partition layout, boot image format, AVB).
 
-USES_DEVICE_REALME_RMX3371_MAINLINE := true
-DEVICE_PATH := device/realme/rmx3371_mainline
+USES_DEVICE_REALME_SPARTAN_MAINLINE := true
+DEVICE_PATH := device/realme/spartan_mainline
 
 # Thermal HAL (also set in device.mk): selects the libpm thermal sepolicy in the common board config
 TARGET_THERMAL_HAL := linaro-libpm
@@ -47,8 +47,8 @@ BOARD_RAMDISK_USE_LZ4 := true
 # (b12: 75-90 % of the UART busy from 20 to 60 s, every logging process
 # throttled). Kernel messages still reach dmesg, tty0 and pstore (ramoops).
 BOARD_KERNEL_CMDLINE := \
-    androidboot.hardware=rmx3371 \
-    androidboot.fstab_suffix=rmx3371 \
+    androidboot.hardware=spartan \
+    androidboot.fstab_suffix=spartan \
     $(MAINLINE_QCOM_SOC_ANDROIDBOOT_PARAMS) \
     $(MAINLINE_COMMON_ANDROIDBOOT_PARAMS) \
     androidboot.selinux=permissive \
@@ -67,7 +67,7 @@ BOARD_KERNEL_CMDLINE := \
     reboot=warm \
     hw_protection=reboot
 
-# SELinux: device policy (rules for the context= mounts in fstab.rmx3371)
+# SELinux: device policy (rules for the context= mounts in fstab.spartan)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 
 # Display
@@ -81,7 +81,7 @@ BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
 # Kernel: prebuilt ACK android18-7.3 (Linux 7.3.2), branch rmx3371-ack-7.3 in
 # /root/rom/mainline/wt-ack-7.3, built by /root/rom/notes/ack/build.sh. The q6voice and
 # MHI modules in prebuilt/modules go to /vendor/lib/modules and are loaded by
-# init.rmx3371.rc / init.rmx3371.sdx55.sh; everything else is built in.
+# init.spartan.rc / init.spartan.sdx55.sh; everything else is built in.
 BOARD_KERNEL_IMAGE_NAME := Image
 TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/Image
 TARGET_KERNEL_MIXED_MODE := false
@@ -98,9 +98,9 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 113948700672
 BOARD_USES_METADATA_PARTITION := true
 
 BOARD_SUPER_PARTITION_SIZE := 11274289152
-BOARD_SUPER_PARTITION_GROUPS := rmx3371_dynamic_partitions
-BOARD_RMX3371_DYNAMIC_PARTITIONS_PARTITION_LIST := odm product system system_ext vendor
-BOARD_RMX3371_DYNAMIC_PARTITIONS_SIZE := 11270094848
+BOARD_SUPER_PARTITION_GROUPS := spartan_dynamic_partitions
+BOARD_SPARTAN_DYNAMIC_PARTITIONS_PARTITION_LIST := odm product system system_ext vendor
+BOARD_SPARTAN_DYNAMIC_PARTITIONS_SIZE := 11270094848
 
 $(foreach p, ODM PRODUCT SYSTEM SYSTEM_EXT VENDOR, \
     $(eval BOARD_$(p)IMAGE_FILE_SYSTEM_TYPE := ext4) \
@@ -111,7 +111,7 @@ $(foreach p, ODM PRODUCT SYSTEM SYSTEM_EXT VENDOR, \
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/properties/vendor.prop
 
 # Recovery
-TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.rmx3371
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.spartan
 
 # Releasetools / build checks: the remoteproc firmware (.mbn) copied below are ELF files
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
