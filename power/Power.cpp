@@ -17,6 +17,7 @@
 #include "Power.h"
 #include "PowerHintSession.h"
 
+#include <android-base/file.h>
 #include <android-base/logging.h>
 #include <fmq/AidlMessageQueue.h>
 #include <fmq/EventFlag.h>
@@ -48,8 +49,15 @@ constexpr size_t enum_size() {
     return static_cast<size_t>(*(ndk::enum_range<T>().end() - 1)) + 1;
 }
 
+// RMX3371: double tap to wake is the touch driver's (edt-ft5x06, FT3658U) gesture mode.
+static constexpr char kDoubleTapNode[] = "/sys/bus/i2c/devices/13-0038/double_tap_enable";
+
 ScopedAStatus Power::setMode(Mode type, bool enabled) {
     LOG(VERBOSE) << "Power setMode: " << static_cast<int32_t>(type) << " to: " << enabled;
+    if (type == Mode::DOUBLE_TAP_TO_WAKE &&
+        !::android::base::WriteStringToFile(enabled ? "1" : "0", kDoubleTapNode)) {
+        PLOG(ERROR) << "write " << kDoubleTapNode;
+    }
     return ScopedAStatus::ok();
 }
 
