@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+runtime_resource_overlay {
+    name: "Rmx3371ApertureOverlay",
+    product_specific: true,
+    sdk_version: "current",
+}

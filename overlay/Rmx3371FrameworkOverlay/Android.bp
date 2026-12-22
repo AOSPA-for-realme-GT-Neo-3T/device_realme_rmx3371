@@ -1,0 +1,4 @@
+runtime_resource_overlay {
+    name: "Rmx3371FrameworkOverlay",
+    product_specific: true,
+}

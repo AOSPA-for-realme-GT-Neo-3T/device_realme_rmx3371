@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- Under-display fingerprint spot. White is too bright for the JIIOV
+         sensor with HBM on (its auto exposure bottoms out); grey 64-200
+         worked in tests, 128 is the middle. -->
+    <color name="config_udfpsColor">#ff808080</color>
+
+    <!-- HBM lights the whole panel, so while the finger is down a black layer
+         covers the rest of the screen, dark enough that it keeps its normal
+         brightness (as the stock kernel's dim layer does). The HAL turns HBM
+         on at touch, so the layer shows only while pressed. -->
+    <bool name="config_udfpsFrameworkDimming">true</bool>
+    <bool name="config_udfpsFrameworkDimmingOnPress">true</bool>
+
+    <!-- Stock panel table (oplus,dsi-fod-brightness, backlight 0-2047 to alpha)
+         re-keyed to Android's brightness (x100000) through this ROM's measured
+         brightness-to-backlight curve: notes/fod/dim-table.py. -->
+    <string-array name="config_udfpsDimmingBrightnessAlphaArray" translatable="false">
+        <item>0,255</item>
+        <item>4,238</item>
+        <item>524,229</item>
+        <item>572,228</item>
+        <item>928,220</item>
+        <item>1510,210</item>
+        <item>2036,202</item>
+        <item>2696,194</item>
+        <item>4073,184</item>
+        <item>4520,176</item>
+        <item>4966,171</item>
+        <item>5814,165</item>
+        <item>6393,160</item>
+        <item>7750,152</item>
+        <item>8943,146</item>
+        <item>10149,139</item>
+        <item>11587,133</item>
+        <item>12727,128</item>
+        <item>14949,121</item>
+        <item>16726,116</item>
+        <item>18852,111</item>
+        <item>20611,106</item>
+        <item>24474,99</item>
+        <item>27814,94</item>
+        <item>30625,89</item>
+        <item>35296,83</item>
+        <item>37864,80</item>
+        <item>43724,74</item>
+        <item>49276,69</item>
+        <item>56286,64</item>
+        <item>60345,61</item>
+        <item>64483,58</item>
+        <item>66897,56</item>
+        <item>78627,50</item>
+        <item>89773,44</item>
+        <item>100000,40</item>
+    </string-array>
+</resources>
