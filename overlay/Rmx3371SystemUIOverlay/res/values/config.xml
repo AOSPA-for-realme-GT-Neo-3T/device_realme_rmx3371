@@ -11,7 +11,6 @@
          brightness (as the stock kernel's dim layer does). The HAL turns HBM
          on at touch, so the layer shows only while pressed. -->
     <bool name="config_udfpsFrameworkDimming">true</bool>
-    <bool name="config_udfpsFrameworkDimmingOnPress">true</bool>
 
     <!-- Stock panel table (oplus,dsi-fod-brightness, backlight 0-2047 to alpha)
          re-keyed to Android's brightness (x100000) through this ROM's measured
