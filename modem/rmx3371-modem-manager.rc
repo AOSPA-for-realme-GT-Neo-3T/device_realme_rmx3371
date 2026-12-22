@@ -1,0 +1,23 @@
+# The radio HAL's own rc starts it in class main. Its D-Bus client
+# reconnects if ModemManager is still discovering the modem.
+service vendor.dbus-daemon /vendor/bin/dbus-daemon --config-file=/vendor/etc/dbus-1/rmx3371-dbus.conf --nofork --nopidfile
+    class main
+    user root
+    group root
+    disabled
+    onrestart restart vendor.modemmanager
+
+service vendor.modemmanager /vendor/bin/ModemManager --log-level=INFO
+    setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/data/vendor/dbus/system_bus_socket
+    class main
+    user root
+    group root radio inet
+    capabilities NET_ADMIN NET_RAW
+    disabled
+
+on post-fs-data
+    mkdir /data/vendor/dbus 0700 root root
+    rm /data/vendor/dbus/system_bus_socket
+    start vendor.dbus-daemon
+    wait /data/vendor/dbus/system_bus_socket 2
+    start vendor.modemmanager
