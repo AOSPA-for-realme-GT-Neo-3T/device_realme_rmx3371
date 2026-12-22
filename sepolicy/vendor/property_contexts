@@ -1,0 +1,4 @@
+vendor.rmx.mcfg.ready u:object_r:vendor_rmx_mcfg_prop:s0 exact bool
+vendor.rmx.ims.state u:object_r:vendor_rmx_ims_state_prop:s0 exact string
+vendor.rmx.ims.stop u:object_r:vendor_rmx_ims_state_prop:s0 exact bool
+vendor.rmx.vowifi.hold u:object_r:vendor_rmx_ims_state_prop:s0 exact string

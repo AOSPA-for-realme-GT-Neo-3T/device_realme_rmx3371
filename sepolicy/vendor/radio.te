@@ -1,0 +1,42 @@
+type vendor_rmx_dbus, domain;
+type vendor_rmx_dbus_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(vendor_rmx_dbus)
+
+type vendor_rmx_modemmanager, domain;
+type vendor_rmx_modemmanager_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(vendor_rmx_modemmanager)
+net_domain(vendor_rmx_modemmanager)
+
+type vendor_rmx_dbus_data_file, file_type, data_file_type;
+allow vendor_rmx_dbus vendor_rmx_dbus_data_file:dir rw_dir_perms;
+allow vendor_rmx_dbus vendor_rmx_dbus_data_file:sock_file create_file_perms;
+allow vendor_rmx_dbus vendor_rmx_dbus_data_file:file create_file_perms;
+allow { hal_radio_default vendor_rmx_modemmanager } vendor_rmx_dbus_data_file:dir search;
+allow { hal_radio_default vendor_rmx_modemmanager } vendor_rmx_dbus_data_file:sock_file write;
+allow { hal_radio_default vendor_rmx_modemmanager } vendor_rmx_dbus:unix_stream_socket connectto;
+allow vendor_rmx_modemmanager self:qipcrtr_socket create_socket_perms_no_ioctl;
+
+# USB-debug builds only. The service can use private MM D-Bus and QRTR.
+# A per-session request is scoped to the already verified modem and SIM.
+type vendor_rmx_imsdcm, domain;
+type vendor_rmx_imsdcm_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(vendor_rmx_imsdcm)
+vendor_restricted_prop(vendor_rmx_ims_state_prop)
+userdebug_or_eng(`
+    get_prop(shell, vendor_rmx_ims_state_prop)
+    set_prop(vendor_rmx_imsdcm, vendor_rmx_ims_state_prop)
+    allow vendor_rmx_imsdcm self:qipcrtr_socket create_socket_perms_no_ioctl;
+    allow vendor_rmx_imsdcm vendor_rmx_dbus_data_file:dir search;
+    allow vendor_rmx_imsdcm vendor_rmx_dbus_data_file:sock_file write;
+    allow vendor_rmx_imsdcm vendor_rmx_dbus:unix_stream_socket connectto;
+    allow vendor_rmx_imsdcm sysfs_net:dir r_dir_perms;
+    get_prop(hal_radio_default, vendor_rmx_ims_state_prop)
+    set_prop(hal_radio_default, vendor_rmx_ims_state_prop)
+')
+
+# qmi-proxy runs in vendor_rmx_modemmanager domain and serves hal_radio_default (UIM/APDU/ISIM)
+allow vendor_rmx_modemmanager vendor_rmx_modemmanager_exec:file execute_no_trans;
+allow hal_radio_default vendor_rmx_modemmanager:unix_stream_socket connectto;
+
+# Direct QMI UIM over QRTR for ISIM/APDU/AKA
+allow hal_radio_default self:qipcrtr_socket create_socket_perms_no_ioctl;

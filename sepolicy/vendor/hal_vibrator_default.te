@@ -1,0 +1,4 @@
+# Mainline vibrator HAL: finds the force-feedback device under /dev/input and plays
+# FF_RUMBLE effects on it (EVIOCSFF / EV_FF writes).
+allow hal_vibrator_default input_device:dir r_dir_perms;
+allow hal_vibrator_default input_device:chr_file rw_file_perms;

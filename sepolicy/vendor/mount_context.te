@@ -1,0 +1,13 @@
+# fstab.rmx3371 mounts two partitions with a context= option (by init, mount_all):
+#   /vendor/dsp          ext4  context=u:object_r:adsprpcd_file:s0
+#   /vendor/firmware_mnt vfat  context=u:object_r:vendor_firmware_file:s0
+# selinux_set_mnt_opts() for context= checks filesystem relabelfrom/relabelto (init on
+# the old and the new superblock sid) and "associate" of the type with itself; the mount
+# itself needs filesystem mount, unmount at shutdown. Neither type is fs_type (that
+# would hit the AOSP neverallow fs_type file_type:filesystem associate), so the
+# associate rule is explicit, as AOSP does for postinstall_file.
+allow adsprpcd_file self:filesystem associate;
+allow init adsprpcd_file:filesystem { mount unmount relabelfrom relabelto };
+
+allow vendor_firmware_file self:filesystem associate;
+allow init vendor_firmware_file:filesystem { mount unmount relabelfrom relabelto };
