@@ -4,10 +4,10 @@
 
 | What | Repository | Branch |
 |---|---|---|
-| Kernel source | github.com/bibindasb/kernal_sm8250_ack | `rmx3371-ack-7.3` |
-| Device tree (this repo) | AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371 | `lineage-24.0-mainline` |
+| Kernel source | github.com/mainline-spartan/Kernel_sm8250_ack | `spartan` |
+| Device tree (this repo) | AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371 | `spartan` |
 | Vendor tree | AOSPA-for-realme-GT-Neo-3T/vendor_realme_rmx3371 | `lineage-24.0-mainline` |
-| Forked upstream repos (our changes on top) | AOSPA-for-realme-GT-Neo-3T/<upstream name> | `lineage-24.0-rmx3371` |
+| Forked upstream repos (our changes on top) | AOSPA-for-realme-GT-Neo-3T/<upstream name> | `lineage-24.0-rmx3371`; `spartan` for hardware/mainline/common and hardware/mainline/mm-radio |
 
 The kernel is prebuilt into `prebuilt/` of this tree, so the ROM build does not need the
 kernel source.
@@ -49,7 +49,7 @@ mkdir lineage && cd lineage
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
 curl -L -o .repo/local_manifests/spartan_mainline.xml \
-  https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest/spartan_mainline.xml
+  https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/spartan/manifest/spartan_mainline.xml
 repo sync -c -j8 --no-tags
 git -C packages/modules/Connectivity am \
   "$PWD"/device/realme/spartan_mainline/patches/packages/modules/Connectivity/*.patch
@@ -78,5 +78,5 @@ upstream.
 cd hardware/mainline/qcom                      # any forked path
 git fetch https://github.com/LineageOS/android_hardware_mainline_qcom lineage-24.0
 git merge FETCH_HEAD                           # our commits stay on top
-git push rmx HEAD:lineage-24.0-rmx3371
+git push rmx HEAD:lineage-24.0-rmx3371         # HEAD:spartan for common and mm-radio
 ```
