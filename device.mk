@@ -248,6 +248,12 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/gnss/gps_debug.conf:$(TARGET_COPY_OUT_VENDOR)/etc/gps_debug.conf
 
+# Compressed memory: half of the RAM. Android's mmd sets it up, but only if it is told to.
+PRODUCT_PRODUCT_PROPERTIES += \
+    mmd.zram.enabled=true \
+    mmd.zram.size=50% \
+    mmd.zram.comp_algorithm=lz4
+
 # VINTF
 TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true
 ifneq ($(wildcard vendor/aospa/target/config),)
