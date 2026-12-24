@@ -90,17 +90,14 @@ fi
 # (same modem). mhi_pci_generic re-allows runtime PM at Mission Mode, so set it again below.
 echo on > $PCI/power/control
 
-# recovery_mode=2: when the modem drops off the link (it resets itself after it handed out a
-# crash dump of an earlier session, Sahara mode 2), reset the PCIe controller, hold PERST#
-# for sbr_hold_ms and retrain the link, then boot the modem again (pci_generic.c).
-for m in "mhi_sahara" "mhi_pci_generic recovery_mode=2 sbr_hold_ms=200"; do
-    mod=${m%% *}
-    args=""
-    [ "$mod" != "$m" ] && args=${m#* }
-    if insmod $MOD/$mod.ko $args; then
-        log "loaded $m"
+# When the modem drops off the link (it resets itself after it handed out a crash dump of an
+# earlier session, Sahara mode 2), the PCI core resets the link and mhi_pci_generic boots the
+# modem again, up to 5 times in a row.
+for mod in mhi_sahara mhi_pci_generic; do
+    if insmod $MOD/$mod.ko; then
+        log "loaded $mod"
     else
-        log "insmod $m failed"
+        log "insmod $mod failed"
         exit 1
     fi
 done
@@ -115,12 +112,8 @@ chans() {
     done | sort | tr '\n' ' '
 }
 # Up to 150 s: a dump of an earlier session plus link recovery plus a full boot fit in.
-# Recovery runs at most 3 times: after that recovery_mode goes back to 0, so a modem that
-# keeps failing cannot loop forever.
-RPARAM=/sys/module/mhi_pci_generic/parameters/recovery_mode
 last=""
 lastrec=""
-recoveries=0
 mm=0
 i=0
 while [ $i -lt 150 ]; do
@@ -132,11 +125,6 @@ while [ $i -lt 150 ]; do
     r=$(cat $PCI/mhi_recovery_state 2>/dev/null)
     if [ -n "$r" ] && [ "$r" != "$lastrec" ]; then
         log "t=${i}s recovery state: $r ($(cat $PCI/mhi_last_error 2>/dev/null))"
-        case "$r" in recovering*) recoveries=$((recoveries + 1)) ;; esac
-        if [ $recoveries -ge 3 ] && [ "$(cat $RPARAM)" != 0 ]; then
-            echo 0 > $RPARAM
-            log "recovered $recoveries times: link recovery switched off"
-        fi
         lastrec="$r"
     fi
     case " $c " in *" IPCR "*) mm=1; break ;; esac
