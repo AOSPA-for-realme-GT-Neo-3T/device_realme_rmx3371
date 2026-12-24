@@ -17,7 +17,7 @@
 
     <!-- Stock panel table (oplus,dsi-fod-brightness, backlight 0-2047 to alpha)
          re-keyed to Android's brightness (x100000) through this ROM's measured
-         brightness-to-backlight curve: notes/fod/dim-table.py. -->
+         brightness-to-backlight curve. -->
     <string-array name="config_udfpsDimmingBrightnessAlphaArray" translatable="false">
         <item>0,255</item>
         <item>4,238</item>

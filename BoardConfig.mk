@@ -85,8 +85,8 @@ TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
 BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
 
-# Kernel: prebuilt ACK android18-7.3 (Linux 7.3.2), branch rmx3371-ack-7.3 in
-# /root/rom/mainline/wt-ack-7.3, built by /root/rom/notes/ack/build.sh. The q6voice and
+# Kernel: prebuilt ACK android18-7.3 (Linux 7.3.2), branch rmx3371-ack-7.3 of
+# github.com/bibindasb/kernal_sm8250_ack, built as described in BUILD.md. The q6voice and
 # MHI modules in prebuilt/modules go to /vendor/lib/modules and are loaded by
 # init.rmx3371.rc / init.rmx3371.sdx55.sh; everything else is built in.
 BOARD_KERNEL_IMAGE_NAME := Image

@@ -1,4 +1,7 @@
-# realme GT Neo 3T (RMX3371) – LineageOS 24.0 on the ACK android18-7.3 kernel
+# realme GT Neo 3T (RMX3371) on the ACK android18-7.3 kernel
+
+One device tree for two ROMs, both Android 17: LineageOS 24.0 and AOSPA (Paranoid
+Android) calcite.
 
 ## Where everything lives
 
@@ -16,47 +19,137 @@ Forked upstream repos, with what we changed:
 
 | Path | Upstream | Our change |
 |---|---|---|
-| device/mainline/qcom-common | LineageOS/android_device_mainline_qcom-common | SM8250 SoC support (soc/sm8250) |
-| hardware/mainline/common | LineageOS/android_hardware_mainline_common | audio HAL: hostless voice for calls |
+| device/mainline/qcom-common | LineageOS/android_device_mainline_qcom-common | SM8250 SoC support (soc/sm8250), firmware mount points on AOSPA |
+| hardware/mainline/common | LineageOS/android_hardware_mainline_common | audio HAL: hostless voice for calls; USB gadget HAL: own copy of the Pixel helper library |
 | hardware/mainline/qcom | LineageOS/android_hardware_mainline_qcom | hexagonrpc, libssc sensor backend |
 | hardware/linaro/libpm | LineageOS/android_hardware_linaro_libpm | thermal HAL |
 | external/mainline-hw-deps/libssc | me-cafebabe-aosp-mainline/android_external_libssc | sensor fix |
 | external/mainline-hw-deps/ModemManager | me-cafebabe-aosp-mainline/android_external_ModemManager | QMI/QRTR fixes for the SDX55M |
 | hardware/mainline/mm-radio | me-cafebabe-aosp-mainline/android_hardware_mainline_mm-radio | calls, SMS, SIM (UIM) |
 
-Every other repository is plain LineageOS. Fixes that are useful to everyone should go
+Every other repository is the plain ROM. Fixes that are useful to everyone should go
 upstream (LineageOS Gerrit, the cafebabe GitHub org); once merged, point the manifest back
 at upstream and drop the fork.
 
-## Required platform patch
+## Platform patches
 
-On kernels from 7.2 on, ClatCoordinator in packages/modules/Connectivity aborts
-system_server (a crash loop) when a BPF pin has a different SELinux context. LineageOS
-change 494663 by Yumi Yukimura (review.lineageos.org, not merged in lineage-24.0 yet)
-logs the mismatch instead. Apply it after every sync until the ROM carries it:
+These change the ROM itself, because nothing in our own repositories can do the job:
+
+| Patch | ROM | Why |
+|---|---|---|
+| packages/modules/Connectivity | both | On kernels from 7.2 on, ClatCoordinator aborts system_server (a crash loop) when a BPF pin has a different SELinux context. LineageOS change 494663 by Yumi Yukimura (review.lineageos.org, not merged in lineage-24.0 yet) logs it instead. |
+| bootable/recovery | AOSPA | Its recovery draws with Qualcomm's DRM code, which needs plane properties that only Qualcomm's downstream display driver has. On this kernel recovery and the offline charging screen would crash. The patch puts the AOSP files back. |
+
+**A `repo sync` drops them.** Apply them again after every sync:
 
 ```bash
-git -C packages/modules/Connectivity am \
-  "$PWD"/device/realme/rmx3371_mainline/patches/packages/modules/Connectivity/*.patch
+device/realme/rmx3371_mainline/tools/apply-patches.sh
 ```
 
-This is the only change the device needs outside its own and forked repositories.
+The build stops with an error when one is missing.
 
-## Build
+## Build LineageOS
 
 ```bash
 mkdir lineage && cd lineage
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
-curl -L -o .repo/local_manifests/rmx3371_mainline.xml \
-  https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest/rmx3371_mainline.xml
+M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest
+curl -fL -o .repo/local_manifests/rmx3371_mainline.xml $M/rmx3371_mainline.xml
 repo sync -c -j8 --no-tags
-git -C packages/modules/Connectivity am \
-  "$PWD"/device/realme/rmx3371_mainline/patches/packages/modules/Connectivity/*.patch
+device/realme/rmx3371_mainline/tools/apply-patches.sh
 source build/envsetup.sh
 lunch lineage_rmx3371_mainline-cp2a-userdebug
 m
 ```
+
+## Build AOSPA
+
+Two more manifests: one removes Qualcomm repositories that only build with Qualcomm's own
+per-SoC HALs, the other adds the LineageOS IMS stack.
+
+```bash
+mkdir aospa && cd aospa
+repo init -u https://github.com/AOSPA/manifest -b calcite --git-lfs
+mkdir -p .repo/local_manifests
+M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest
+curl -fL -o .repo/local_manifests/rmx3371_mainline.xml $M/rmx3371_mainline.xml
+curl -fL -o .repo/local_manifests/rmx3371_aospa_remove.xml $M/aospa/rmx3371_aospa_remove.xml
+curl -fL -o .repo/local_manifests/rmx3371_lineage_hw.xml $M/aospa/rmx3371_lineage_hw.xml
+repo sync -c -j8 --no-tags
+device/realme/rmx3371_mainline/tools/apply-patches.sh
+source build/envsetup.sh
+lunch aospa_rmx3371_mainline-userdebug
+m otapackage superimage
+```
+
+Do not use plain `m` here. It also runs checks that AOSPA's own source does not pass (the
+boot jar package list, and old HIDL names in a compatibility matrix), so it ends with an
+error. AOSPA's build script makes the package only, too.
+
+`lunch` prints "No beans found for the device". That is fine: beans are AOSPA's lists of
+Qualcomm repositories, and this device uses none.
+
+What to know about AOSPA:
+
+- Its init refuses to start a service whose binary has no SELinux label, even in permissive
+  mode. LineageOS only logs it. Every new service needs a line in
+  `sepolicy/vendor/file_contexts`, or it never starts.
+- Package names in `PRODUCT_PACKAGES` that do not exist are skipped without a message.
+- The lights and USB HALs are our own copies (`light/`, `usb/`): AOSPA does not carry the
+  LineageOS ones.
+- It keeps ordinary phone settings per Qualcomm chip, in
+  `device/qcom/common/vendor/overlay/<chip>`, and this device does not use those. What the
+  phone needs (navigation bar, gestures, automatic brightness, camera hole) is in
+  `overlay/Rmx3371FrameworkOverlay`.
+- Double tap to wake is one of its off-screen gestures in Settings. It takes the switch
+  from `TARGET_TAP_TO_WAKE_NODE` and the key from `config_doubleTapKeyCode`.
+- Its SELinux rules use a few types of Qualcomm's own policy, which this device does not
+  include. `sepolicy/aospa` defines them. When an update brings an "unknown type" error,
+  add the type there.
+
+## Heat control
+
+- The limits are in the kernel's device tree, zone `skin-msm-thermal`: one fixed limit per
+  temperature step, from 44 C on the board. The CPU and GPU zones (90 and 85 C) stay as they are.
+- `thermal/thermal-rmx3371.json` only tells Android how warm the phone is. Every value for
+  `skin-msm-thermal` there must also be a trip in that zone, because the service only looks at
+  the sensor when a trip is crossed.
+- `chg_temp` (PM8150B) reads 377 C as soon as USB is unplugged. Never use it for a limit.
+
+## Rebuild the kernel
+
+Use the toolchain of the ROM tree, so that the result matches the prebuilt one:
+
+```bash
+git clone --depth 1 -b rmx3371-ack-7.3 https://github.com/bibindasb/kernal_sm8250_ack kernel
+cd kernel
+export PATH=<ROM tree>/prebuilts/clang/host/linux-x86/clang-r596125/bin:$PATH
+export KBUILD_BUILD_USER=bibindasb KBUILD_BUILD_HOST=rmx3371
+make ARCH=arm64 LLVM=1 O=out rmx3371_defconfig
+make ARCH=arm64 LLVM=1 O=out -j$(nproc) DTC_FLAGS=-@ Image modules qcom/sm8250-realme-rmx3371.dtb
+```
+
+Then copy the results into `prebuilt/`:
+
+| From `out/` | To `prebuilt/` |
+|---|---|
+| `arch/arm64/boot/Image` | `Image` |
+| `arch/arm64/boot/dts/qcom/sm8250-realme-rmx3371.dtb` | `dtb/` |
+| the 9 modules listed in `prebuilt/modules`, stripped and then signed (below) | `modules/` |
+| `.config` | `kernel.config` |
+
+For each module, in this order, because stripping removes the signature:
+
+```bash
+llvm-strip --strip-debug module.ko
+out/scripts/sign-file sha256 out/certs/signing_key.pem out/certs/signing_key.x509 module.ko
+```
+
+Every kernel build makes a new signing key, so Image and modules belong together: always
+replace both. For the same reason a rebuilt Image is not byte-identical to the prebuilt one.
+Compare the symbol names (`System.map` against `/proc/kallsyms` on the phone) instead.
+`dtbo.img` does not come from the kernel build and stays as it is.
 
 ## Before every repo sync: find local changes
 
@@ -68,9 +161,9 @@ device/realme/rmx3371_mainline/tools/rom-changes.sh --save ~/rc   # list and sav
 ```
 
 `OURS` means one of our repositories (manifest remote `rmx`): commit there and push.
-`ROM/UPSTREAM` means a change to plain LineageOS: it does not belong there. Move it into
-the device or vendor tree (overlay, sepolicy, props, our own HAL), fork it, or send it
-upstream.
+`ROM/UPSTREAM` means a change to the plain ROM: apart from the platform patches above it
+does not belong there. Move it into the device or vendor tree (overlay, sepolicy, props,
+our own HAL), fork it, or send it upstream.
 
 ## Updating a fork from upstream
 
