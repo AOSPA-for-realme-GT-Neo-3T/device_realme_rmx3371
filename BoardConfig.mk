@@ -69,6 +69,9 @@ BOARD_KERNEL_CMDLINE := \
 
 # SELinux: device policy (rules for the context= mounts in fstab.rmx3371)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
+ifneq ($(wildcard vendor/aospa/sepolicy),)
+BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/aospa
+endif
 
 # Display
 TARGET_SCREEN_DENSITY := 480

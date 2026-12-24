@@ -11,6 +11,16 @@ DEVICE_PATH := device/realme/rmx3371_mainline
 AB_OTA_UPDATER := true
 TARGET_BOOT_HAL := qcom-caf-aidl
 
+# Slot switching on UFS goes through the upstream ufs-bsg interface. AOSPA's boot control
+# HAL has to be told so; the LineageOS one uses it by default.
+$(call soong_config_set,ufsbsg,ufsframework,bsg)
+
+# Kernel: set here (product stage) as well as in BoardConfig.mk, so that
+# optional/prebuilt_kernel copies it on ROMs that do not install TARGET_PREBUILT_KERNEL
+# themselves (LineageOS does)
+TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/Image
+TARGET_KERNEL_MIXED_MODE := false
+
 # Platform patches (patches/), which a repo sync drops. Stop here rather than build a ROM
 # that crash-loops (ClatCoordinator, every ROM) or has no recovery (minui, AOSPA).
 RMX3371_UNPATCHED := $(shell grep -l -e 'ALOGF..context of' -e primary_smart_plane_id \
@@ -193,7 +203,7 @@ PRODUCT_COPY_FILES += \
     $(foreach f,telephony.data telephony.messaging sensor.light sensor.proximity,frameworks/native/data/etc/android.hardware.$(f).xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.$(f).xml)
 
 # Engineering only. Allow Android to reach IRadioVoice over ModemManager.
-# No android.hardware.telephony.ims until there is an Android MmTel service.
+# android.hardware.telephony.ims comes with generic-ims, below.
 ifneq (,$(filter eng userdebug,$(TARGET_BUILD_VARIANT)))
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.telephony.calling.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.calling.xml
@@ -206,6 +216,9 @@ PRODUCT_SOONG_NAMESPACES += \
 
 # VINTF
 TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true
+ifneq ($(wildcard vendor/aospa/target/config),)
+DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += $(DEVICE_PATH)/vintf/aospa_framework_matrix.xml
+endif
 
 # Internal CAMSS provider and external SDX55 configuration service.
 PRODUCT_PACKAGES += \

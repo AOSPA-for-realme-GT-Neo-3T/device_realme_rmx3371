@@ -1,0 +1,4 @@
+# Types from Qualcomm's policy (device/qcom/sepolicy_vndr) that vendor/aospa/sepolicy uses.
+# This device does not include that policy, and none of its files carry these labels.
+type vendor_sysfs_battery_supply, sysfs_type, fs_type;
+type vendor_sysfs_usb_supply, sysfs_type, fs_type;

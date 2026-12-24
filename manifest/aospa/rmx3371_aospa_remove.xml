@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- CAF repos that a mainline (ACK) device never builds. Their Android.bp
+       files need modules from the per-SoC hardware/qcom-caf repos, which only
+       CAF devices pull in through their platform beans. -->
+  <remove-project name="proprietary_vendor_qcom_common" />
+  <remove-project name="AOSPA/android_vendor_qcom-opensource_dataservices" />
+  <remove-project name="AOSPA/android_vendor_qcom_opensource_data-ipa-cfg-mgr" />
+  <remove-project name="AOSPA/android_vendor_qcom_opensource_libvmmem" />
+  <remove-project name="AOSPA/android_hardware_qcom_thermal" />
+</manifest>
