@@ -1,0 +1,57 @@
+From 3bee30b6b3ef20b860686296c001f480a1e48cab Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 07:51:35 +0000
+Subject: [PATCH 2/6] V4L2Decoder: Use the real size of the input buffers
+
+The framework allocates the input buffers with the size the client asked
+for. The decoder compared each frame with the size V4L2 was set up with
+instead, and passed that size on, so buffers of any other size were
+refused. Take the size of the dma-buf.
+
+Go back to 2 MB for streams up to 1080p, as the comment there says, and
+8 MB for larger ones. With 16 and 64 MB, a single decoder without a size
+from the client took 150 to 580 MB for its input.
+---
+ components/DecodeInterface.cpp | 2 +-
+ v4l2/V4L2Decoder.cpp           | 5 +++++
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/components/DecodeInterface.cpp b/components/DecodeInterface.cpp
+index db560db..722e5a3 100644
+--- a/components/DecodeInterface.cpp
++++ b/components/DecodeInterface.cpp
+@@ -26,7 +26,7 @@ constexpr size_t k4KArea = 3840 * 2160;
+ // when using higher bitrates, like 1Mb/s on slower devices. Also, this brings up compability
+ // with the Chrome browser as it is using 2MB buffer size for a 1080p stream, ref:
+ // https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/gpu_video_encode_accelerator_helpers.cc;l=25
+-constexpr size_t kInputBufferSizeFor1080p = 16 * 1024 * 1024;  // 16MB
++constexpr size_t kInputBufferSizeFor1080p = 2 * 1024 * 1024;  // 2MB
+ // Input bitstream buffer size for up to 4k streams.
+ constexpr size_t kInputBufferSizeFor4K = 4 * kInputBufferSizeFor1080p;
+ 
+diff --git a/v4l2/V4L2Decoder.cpp b/v4l2/V4L2Decoder.cpp
+index 52b63b1..1d1555e 100644
+--- a/v4l2/V4L2Decoder.cpp
++++ b/v4l2/V4L2Decoder.cpp
+@@ -9,6 +9,7 @@
+ #include <v4l2_codec2/v4l2/V4L2Decoder.h>
+ 
+ #include <stdint.h>
++#include <unistd.h>
+ 
+ #include <algorithm>
+ #include <vector>
+@@ -507,6 +508,10 @@ void V4L2Decoder::pumpDecodeRequest() {
+         const int32_t bitstreamId = request.buffer->id;
+         ALOGV("QBUF to input queue, bitstreadId=%d", bitstreamId);
+         inputBuffer->setTimeStamp({.tv_sec = bitstreamId});
++        // The buffer was allocated by the client, which knows best how large its frames get. Its
++        // own size counts, not the one V4L2 was set up with.
++        const off_t dmabufSize = lseek(request.buffer->dmabuf.handle()->data[0], 0, SEEK_END);
++        if (dmabufSize > 0) inputBuffer->setPlaneSize(0, dmabufSize);
+         size_t planeSize = inputBuffer->getPlaneSize(0);
+         if (request.buffer->size > planeSize) {
+             ALOGE("The input size (%zu) is not enough, we need %zu", planeSize,
+-- 
+2.53.0
+

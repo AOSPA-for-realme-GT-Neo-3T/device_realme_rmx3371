@@ -1,0 +1,70 @@
+From 511f507f393c937625d2072992c0aa85e980c959 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 07:41:13 +0000
+Subject: [PATCH 1/6] components: Support the AIDL buffer pool in
+ VideoFramePool
+
+With media.c2.hal.selection=aidl, the framework's graphic block pool is
+backed by bufferpool2. VideoFramePool only knew the HIDL buffer pool, so
+a decoder without an output surface failed at its first picture. A block
+of the basic pool has no pool data at all and crashed the service.
+---
+ components/Android.bp         |  1 +
+ components/VideoFramePool.cpp | 15 +++++++++++++++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/components/Android.bp b/components/Android.bp
+index ecb5fed..e0062c9 100644
+--- a/components/Android.bp
++++ b/components/Android.bp
+@@ -41,6 +41,7 @@ cc_library {
+         "libcutils",
+         "liblog",
+         "libsfplugin_ccodec_utils",
++        "libstagefright_aidl_bufferpool2",
+         "libstagefright_bufferqueue_helper",
+         "libstagefright_foundation",
+         "libui",
+diff --git a/components/VideoFramePool.cpp b/components/VideoFramePool.cpp
+index ae5cd34..adcdd9e 100644
+--- a/components/VideoFramePool.cpp
++++ b/components/VideoFramePool.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include <C2BlockInternal.h>
+ #include <bufferpool/BufferPoolTypes.h>
++#include <bufferpool2/BufferPoolTypes.h>
+ 
+ #include <android/hardware_buffer.h>
+ #include <android/hardware/graphics/common/1.0/types.h>
+@@ -26,6 +27,7 @@
+ 
+ using android::hardware::graphics::common::V1_0::BufferUsage;
+ using android::hardware::media::bufferpool::BufferPoolData;
++using AidlBufferPoolData = aidl::android::hardware::media::bufferpool2::BufferPoolData;
+ 
+ namespace android {
+ 
+@@ -74,6 +76,19 @@ std::optional<uint32_t> VideoFramePool::getBufferIdFromGraphicBlock(C2BlockPool&
+     case V4L2AllocatorId::SECURE_LINEAR: {
+         std::shared_ptr<_C2BlockPoolData> blockPoolData =
+                 _C2BlockFactory::GetGraphicBlockPoolData(block);
++        if (!blockPoolData) {
++            ALOGE("Obtained C2GraphicBlock does not belong to a pool.");
++            return std::nullopt;
++        }
++        // The AIDL Codec2 HAL gets its blocks from the AIDL buffer pool.
++        if (blockPoolData->getType() == _C2BlockPoolData::TYPE_BUFFERPOOL2) {
++            std::shared_ptr<AidlBufferPoolData> aidlData;
++            if (!_C2BlockFactory::GetBufferPoolData(blockPoolData, &aidlData) || !aidlData) {
++                ALOGE("AIDL BufferPoolData unavailable in block.");
++                return std::nullopt;
++            }
++            return aidlData->mId;
++        }
+         if (blockPoolData->getType() != _C2BlockPoolData::TYPE_BUFFERPOOL) {
+             ALOGE("Obtained C2GraphicBlock is not bufferpool-backed.");
+             return std::nullopt;
+-- 
+2.53.0
+

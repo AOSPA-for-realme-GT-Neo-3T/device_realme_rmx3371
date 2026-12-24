@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 17:47:12 +0000
+Subject: [PATCH 8/8] V4L2Device: Look for the codec in all video devices
+
+Only /dev/video0 to /dev/video9 were tried. The numbers are given out in
+the order in which the drivers start. When the camera driver of a
+Qualcomm SoC comes first, it takes 14 of them, the codec gets video14
+and video15, and the service doesn't find it:
+
+  V4L2Device: No devices supporting VP90 for type: 0
+---
+ v4l2/V4L2Device.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/v4l2/V4L2Device.cpp b/v4l2/V4L2Device.cpp
+index f94f9cc..5330423 100644
+--- a/v4l2/V4L2Device.cpp
++++ b/v4l2/V4L2Device.cpp
+@@ -2569,7 +2569,8 @@ const V4L2Device::DeviceInfos& V4L2Device::getDeviceInfosForType(V4L2Device::Typ
+     }
+ 
+     DeviceInfos deviceInfos;
+-    for (int i = 0; i < 10; ++i) {
++    // The number depends on the order in which the drivers start; a camera can take a dozen of them.
++    for (int i = 0; i < 64; ++i) {
+         std::string path = base::StringPrintf("%s%d", kVideoDevicePattern, i);
+ 
+         scoped_refptr<V4L2Device> device = V4L2Device::create();

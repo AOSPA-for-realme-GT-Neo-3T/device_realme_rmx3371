@@ -1,0 +1,201 @@
+From cfe93304b8a3c75b8210985513449d2eb6c98e83 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 08:54:04 +0000
+Subject: [PATCH 3/6] DecodeComponent: Send the HEVC codec config with the next
+ frame
+
+Android passes the parameter sets of a stream in a buffer of their own.
+Qualcomm's video firmware with HFI gen1 (seen with VIDEO.VPU.1.0-00113)
+takes such an HEVC buffer for a picture without slices. It then waits for
+an output buffer for that picture before it reports the resolution of the
+stream, but the output queue is only set up after that report, so nothing
+is ever decoded. H.264 isn't affected.
+
+Keep the codec config of HEVC streams, and put it in front of the next
+frame. After a flush the config goes with the next frame again if the
+device didn't get to read it.
+
+Test: HEVC up to 4K on SM8250, pictures identical to c2.android.hevc.decoder
+---
+ components/DecodeComponent.cpp                | 99 ++++++++++++++++++-
+ .../v4l2_codec2/components/DecodeComponent.h  | 14 ++-
+ 2 files changed, 110 insertions(+), 3 deletions(-)
+
+diff --git a/components/DecodeComponent.cpp b/components/DecodeComponent.cpp
+index 00880d7..7230340 100644
+--- a/components/DecodeComponent.cpp
++++ b/components/DecodeComponent.cpp
+@@ -11,6 +11,7 @@
+ #include <inttypes.h>
+ #include <linux/videodev2.h>
+ #include <stdint.h>
++#include <string.h>
+ 
+ #include <memory>
+ 
+@@ -392,7 +393,7 @@ void DecodeComponent::pumpPendingWorks() {
+         const bool isCSDWork = pendingWork->input.flags & C2FrameData::FLAG_CODEC_CONFIG;
+         const bool isEmptyWork = pendingWork->input.buffers.front() == nullptr;
+         const bool isEOSWork = pendingWork->input.flags & C2FrameData::FLAG_END_OF_STREAM;
+-        const C2Work* work = pendingWork.get();
++        C2Work* work = pendingWork.get();
+         ALOGV("Process C2Work bitstreamId=%d isCSDWork=%d, isEmptyWork=%d", bitstreamId, isCSDWork,
+               isEmptyWork);
+ 
+@@ -449,10 +450,98 @@ void DecodeComponent::processCSDWork(const int32_t bitstreamId, const C2Work* wo
+         }
+     }
+ 
++    if (!mIsSecure && mIntfImpl->getVideoCodec() == VideoCodec::HEVC) {
++        // Qualcomm's video firmware (HFI gen1) takes an HEVC buffer with nothing but parameter sets
++        // for a picture without slices, and waits for an output buffer for that picture before it
++        // reports the resolution of the stream. Send the codec config together with the next frame.
++        if (!keepCodecConfig(linearBlock)) {
++            reportError(C2_CORRUPTED);
++            return;
++        }
++        onDecodeDone(bitstreamId, VideoDecoder::DecodeStatus::kOk);
++        return;
++    }
++
+     processWorkBuffer(bitstreamId, linearBlock);
+ }
+ 
+-void DecodeComponent::processWork(const int32_t bitstreamId, const C2Work* work) {
++bool DecodeComponent::keepCodecConfig(const C2ConstLinearBlock& linearBlock) {
++    ALOG_ASSERT(mDecoderTaskRunner->RunsTasksInCurrentSequence());
++
++    C2ReadView view = linearBlock.map().get();
++    if (view.error() != C2_OK) {
++        ALOGE("Failed to map the codec config: %d", view.error());
++        return false;
++    }
++
++    // The parameter sets may come in several buffers. A config that is with a frame already is
++    // replaced by the new one.
++    if (mCodecConfigBitstreamId) {
++        mCodecConfig.clear();
++        mCodecConfigBitstreamId.reset();
++    }
++    mCodecConfig.insert(mCodecConfig.end(), view.data(), view.data() + view.capacity());
++    return true;
++}
++
++bool DecodeComponent::prependCodecConfig(C2Work* work) {
++    ALOG_ASSERT(mDecoderTaskRunner->RunsTasksInCurrentSequence());
++
++    C2ConstLinearBlock input = work->input.buffers.front()->data().linearBlocks().front();
++    C2ReadView in = input.map().get();
++    if (in.error() != C2_OK) {
++        ALOGE("Failed to map the input buffer: %d", in.error());
++        return false;
++    }
++
++    auto sharedThis = weak_from_this().lock();
++    if (sharedThis == nullptr) {
++        ALOGE("%s(): DecodeComponent instance is destroyed.", __func__);
++        return false;
++    }
++
++    std::shared_ptr<C2BlockPool> pool;
++    c2_status_t status =
++            GetCodec2BlockPool(C2BlockPool::BASIC_LINEAR, std::move(sharedThis), &pool);
++    if (status != C2_OK) {
++        ALOGE("Linear block allocator is invalid: %d", status);
++        return false;
++    }
++
++    const uint32_t size = mCodecConfig.size() + in.capacity();
++    std::shared_ptr<C2LinearBlock> block;
++    status = pool->fetchLinearBlock(
++            size, C2MemoryUsage(C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE), &block);
++    if (status != C2_OK) {
++        ALOGE("Failed to allocate %u bytes for a frame with codec config: %d", size, status);
++        return false;
++    }
++
++    {
++        C2WriteView out = block->map().get();
++        if (out.error() != C2_OK) {
++            ALOGE("Failed to map the frame with codec config: %d", out.error());
++            return false;
++        }
++        memcpy(out.data(), mCodecConfig.data(), mCodecConfig.size());
++        memcpy(out.data() + mCodecConfig.size(), in.data(), in.capacity());
++    }
++
++    // The client gets its buffer back, the copy lives until the frame is decoded.
++    work->input.buffers.front() =
++            C2Buffer::CreateLinearBuffer(block->share(0, size, ::C2Fence()));
++    return true;
++}
++
++void DecodeComponent::processWork(const int32_t bitstreamId, C2Work* work) {
++    if (!mCodecConfig.empty() && !mCodecConfigBitstreamId) {
++        if (!prependCodecConfig(work)) {
++            reportError(C2_NO_MEMORY);
++            return;
++        }
++        mCodecConfigBitstreamId = bitstreamId;
++    }
++
+     // If input.buffers is not empty, the buffer should have meaningful content inside.
+     C2ConstLinearBlock linearBlock = work->input.buffers.front()->data().linearBlocks().front();
+     ALOG_ASSERT(linearBlock.size() > 0u, "Input buffer of work(%d) is empty.", bitstreamId);
+@@ -482,6 +571,12 @@ void DecodeComponent::onDecodeDone(int32_t bitstreamId, VideoDecoder::DecodeStat
+     ALOG_ASSERT(it != mWorksAtDecoder.end());
+     C2Work* work = it->second.get();
+ 
++    if (mCodecConfigBitstreamId == bitstreamId) {
++        // The device has the codec config now. After a flush, the next frame has to carry it.
++        if (status == VideoDecoder::DecodeStatus::kOk) mCodecConfig.clear();
++        mCodecConfigBitstreamId.reset();
++    }
++
+     switch (status) {
+     case VideoDecoder::DecodeStatus::kAborted:
+         work->input.buffers.front().reset();
+diff --git a/components/include/v4l2_codec2/components/DecodeComponent.h b/components/include/v4l2_codec2/components/DecodeComponent.h
+index 27905c7..39e1912 100644
+--- a/components/include/v4l2_codec2/components/DecodeComponent.h
++++ b/components/include/v4l2_codec2/components/DecodeComponent.h
+@@ -7,6 +7,8 @@
+ 
+ #include <atomic>
+ #include <memory>
++#include <optional>
++#include <vector>
+ 
+ #include <C2Component.h>
+ #include <C2ComponentFactory.h>
+@@ -66,9 +68,14 @@ protected:
+     void pumpPendingWorks();
+ 
+     void processCSDWork(const int32_t bitstreamId, const C2Work* work);
+-    void processWork(const int32_t bitstreamId, const C2Work* work);
++    void processWork(const int32_t bitstreamId, C2Work* work);
+     void processWorkBuffer(const int32_t bitstreamId, const C2ConstLinearBlock& linearBlock);
+ 
++    // Keep the codec config from |linearBlock| for the next frame.
++    bool keepCodecConfig(const C2ConstLinearBlock& linearBlock);
++    // Replace the input buffer of |work| by a copy which starts with the kept codec config.
++    bool prependCodecConfig(C2Work* work);
++
+     // Get the buffer pool.
+     std::unique_ptr<VideoFramePool> getVideoFramePool(const ui::Size& size,
+                                                       HalPixelFormat pixelFormat,
+@@ -112,6 +119,11 @@ protected:
+     // The order is display order.
+     std::queue<int32_t> mOutputBitstreamIds;
+ 
++    // The codec config which the device hasn't consumed yet, and the bitstream ID of the frame which
++    // carries it, if there is one already. Only used for HEVC.
++    std::vector<uint8_t> mCodecConfig;
++    std::optional<int32_t> mCodecConfigBitstreamId;
++
+     // Set to true when decoding the protected playback.
+     bool mIsSecure = false;
+     // The component state.
+-- 
+2.53.0
+

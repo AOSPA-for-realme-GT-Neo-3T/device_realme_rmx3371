@@ -2,4 +2,6 @@
 <manifest>
   <!-- LineageOS hardware pieces the device tree uses, missing from AOSPA -->
   <project path="hardware/lineage/generic-ims" name="LineageOS/android_hardware_lineage_generic-ims" remote="github" revision="lineage-24.0" />
+  <!-- Video decoding through the V4L2 driver of the video block -->
+  <project path="external/v4l2_codec2" name="LineageOS/android_external_v4l2_codec2" remote="github" revision="lineage-24.0" />
 </manifest>

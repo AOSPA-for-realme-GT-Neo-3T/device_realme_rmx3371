@@ -1,0 +1,97 @@
+From 7b8e1ead7e19b444e2bd88fd7526e5bb018c7d81 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 12:28:28 +0000
+Subject: [PATCH 6/6] V4L2ComponentFactory: Query the capabilities under a lock
+
+There is one factory for all components of a type, and it asks the device
+for its capabilities when it creates the first one. When two clients
+create that at the same time, both query, and the second result replaces
+the first one while the other thread still reads it:
+
+  length_error was thrown in -fno-exceptions mode with message "vector"
+  DecodeInterface::DecodeInterface()
+  V4L2ComponentFactory::createDecodeInterface()
+
+This aborts the service. Query only once, under a lock.
+
+Test: start two H.264 and two HEVC decoders at once right after the start
+of the service, many times
+---
+ v4l2/V4L2ComponentFactory.cpp                 | 30 +++++++++++--------
+ .../v4l2_codec2/v4l2/V4L2ComponentFactory.h   |  3 ++
+ 2 files changed, 21 insertions(+), 12 deletions(-)
+
+diff --git a/v4l2/V4L2ComponentFactory.cpp b/v4l2/V4L2ComponentFactory.cpp
+index 4493a22..3e1889d 100644
+--- a/v4l2/V4L2ComponentFactory.cpp
++++ b/v4l2/V4L2ComponentFactory.cpp
+@@ -129,13 +129,16 @@ c2_status_t V4L2ComponentFactory::createInterface(
+ 
+ c2_status_t V4L2ComponentFactory::createEncodeInterface(
+         std::shared_ptr<EncodeInterface>* intfImpl) {
+-    if (!mCapabilites) {
+-        auto codec = V4L2ComponentName::getCodec(mComponentName);
+-        if (!codec) {
+-            return C2_CORRUPTED;
++    {
++        std::lock_guard<std::mutex> lock(mCapabilitesLock);
++        if (!mCapabilites) {
++            auto codec = V4L2ComponentName::getCodec(mComponentName);
++            if (!codec) {
++                return C2_CORRUPTED;
++            }
++            mCapabilites = std::make_unique<SupportedCapabilities>(
++                    V4L2Device::queryEncodingCapabilities(*codec));
+         }
+-        mCapabilites = std::make_unique<SupportedCapabilities>(
+-                V4L2Device::queryEncodingCapabilities(*codec));
+     }
+ 
+     *intfImpl = std::make_shared<EncodeInterface>(mComponentName, mReflector, *mCapabilites);
+@@ -148,13 +151,16 @@ c2_status_t V4L2ComponentFactory::createEncodeInterface(
+ 
+ c2_status_t V4L2ComponentFactory::createDecodeInterface(
+         std::shared_ptr<DecodeInterface>* intfImpl) {
+-    if (!mCapabilites) {
+-        auto codec = V4L2ComponentName::getCodec(mComponentName);
+-        if (!codec) {
+-            return C2_CORRUPTED;
++    {
++        std::lock_guard<std::mutex> lock(mCapabilitesLock);
++        if (!mCapabilites) {
++            auto codec = V4L2ComponentName::getCodec(mComponentName);
++            if (!codec) {
++                return C2_CORRUPTED;
++            }
++            mCapabilites = std::make_unique<SupportedCapabilities>(
++                    V4L2Device::queryDecodingCapabilities(*codec));
+         }
+-        mCapabilites = std::make_unique<SupportedCapabilities>(
+-                V4L2Device::queryDecodingCapabilities(*codec));
+     }
+ 
+     *intfImpl = std::make_shared<DecodeInterface>(mComponentName, mReflector, *mCapabilites);
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h b/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h
+index 2c25628..5d23385 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2ComponentFactory.h
+@@ -6,6 +6,7 @@
+ #define ANDROID_V4L2_CODEC2_V4L2_V4L2_COMPONENT_FACTORY_H
+ 
+ #include <memory>
++#include <mutex>
+ #include <string>
+ 
+ #include <C2ComponentFactory.h>
+@@ -40,6 +41,8 @@ private:
+     const std::string mComponentName;
+     const bool mIsEncoder;
+     std::shared_ptr<C2ReflectorHelper> mReflector;
++    // Set once, for the first component, and not changed after that.
++    std::mutex mCapabilitesLock;
+     std::unique_ptr<SupportedCapabilities> mCapabilites;
+ };
+ 
+-- 
+2.53.0
+

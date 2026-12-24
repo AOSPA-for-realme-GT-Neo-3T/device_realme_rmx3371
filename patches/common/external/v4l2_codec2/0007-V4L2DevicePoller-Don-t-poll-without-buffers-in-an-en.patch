@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 17:47:12 +0000
+Subject: [PATCH 7/8] V4L2DevicePoller: Don't poll without buffers in an
+ endless loop
+
+poll() returns POLLERR at once when no buffer is queued at the device or
+the queue has failed. The poller only looks at POLLIN, POLLOUT and
+POLLPRI, takes this for a wakeup without a result, and asks for buffers
+again, so the thread runs at full load. That lasts as long as the client
+keeps a decoder whose queue has failed.
+
+Stop asking for buffers in this case. The next buffer that is queued
+schedules a poll anyway. Schedule one in streamon() as well, for buffers
+that were queued before.
+---
+ v4l2/V4L2Device.cpp                        | 7 ++++++-
+ v4l2/V4L2DevicePoller.cpp                  | 8 ++++++--
+ v4l2/include/v4l2_codec2/v4l2/V4L2Device.h | 3 ++-
+ 3 files changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/v4l2/V4L2Device.cpp b/v4l2/V4L2Device.cpp
+index f8df182..f94f9cc 100644
+--- a/v4l2/V4L2Device.cpp
++++ b/v4l2/V4L2Device.cpp
+@@ -1045,6 +1045,9 @@ bool V4L2Queue::streamon() {
+     }
+ 
+     mIsStreaming = true;
++
++    // The poll of buffers that were queued before has ended with POLLERR.
++    if (queuedBuffersCount() > 0) mDevice->schedulePoll();
+     reportTraceMetrics();
+ 
+     return true;
+@@ -1187,7 +1190,8 @@ int V4L2Device::ioctl(int request, void* arg) {
+     return HANDLE_EINTR(::ioctl(mDeviceFd.get(), request, arg));
+ }
+ 
+-bool V4L2Device::poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending) {
++bool V4L2Device::poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending,
++                      bool* noBuffers) {
+     struct pollfd pollfds[2];
+     nfds_t nfds;
+     int pollfd = -1;
+@@ -1214,6 +1218,7 @@ bool V4L2Device::poll(bool pollDevice, bool pollBuffers, bool* eventPending, boo
+     }
+     *eventPending = (pollfd != -1 && pollfds[pollfd].revents & POLLPRI);
+     *buffersPending = (pollfd != -1 && pollfds[pollfd].revents & (POLLIN | POLLOUT));
++    *noBuffers = (pollfd != -1 && pollfds[pollfd].revents & POLLERR);
+     return true;
+ }
+ 
+diff --git a/v4l2/V4L2DevicePoller.cpp b/v4l2/V4L2DevicePoller.cpp
+index b4add7d..50fd098 100644
+--- a/v4l2/V4L2DevicePoller.cpp
++++ b/v4l2/V4L2DevicePoller.cpp
+@@ -123,18 +123,22 @@ void V4L2DevicePoller::devicePollTask() {
+ 
+         bool event_pending = false;
+         bool buffers_pending = false;
++        bool no_buffers = false;
+ 
+         ALOGV("Polling device.");
+         bool poll_buffers = mPollBuffers.exchange(false);
+-        if (!mDevice->poll(true, poll_buffers, &event_pending, &buffers_pending)) {
++        if (!mDevice->poll(true, poll_buffers, &event_pending, &buffers_pending, &no_buffers)) {
+             ALOGE("An error occurred while polling, calling error callback");
+             mClientTaskTunner->PostTask(FROM_HERE, mErrorCallback);
+             return;
+         }
+ 
+-        if (poll_buffers && !buffers_pending) {
++        if (poll_buffers && !buffers_pending && !no_buffers) {
+             // If buffer polling was requested but the buffers are not pending,
+             // then set to poll buffers again in the next iteration.
++            // Not when the device has no buffers at all, as when a paused client holds them, or
++            // when its queue failed: poll() would return at once, over and over again. The next
++            // buffer that is queued schedules a new poll.
+             mPollBuffers.exchange(true);
+         }
+ 
+diff --git a/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h b/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
+index b243d47..df765b5 100644
+--- a/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
++++ b/v4l2/include/v4l2_codec2/v4l2/V4L2Device.h
+@@ -434,7 +434,8 @@ public:
+     // - |pollBuffers| is true and |pollDevice| is true and there is new data to
+     //   be read from the device; in this case |*buffersPending| will be set to true.
+     // Returns false on error, true otherwise. This method should be called from a separate thread.
+-    bool poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending);
++    bool poll(bool pollDevice, bool pollBuffers, bool* eventPending, bool* buffersPending,
++              bool* noBuffers);
+ 
+     // These methods are used to interrupt the thread sleeping on poll() and force it to return
+     // regardless of device state, which is usually when the client is no longer interested in what

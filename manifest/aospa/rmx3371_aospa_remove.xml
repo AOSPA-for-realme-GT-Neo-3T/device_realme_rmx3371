@@ -8,4 +8,7 @@
   <remove-project name="AOSPA/android_vendor_qcom_opensource_data-ipa-cfg-mgr" />
   <remove-project name="AOSPA/android_vendor_qcom_opensource_libvmmem" />
   <remove-project name="AOSPA/android_hardware_qcom_thermal" />
+
+  <!-- Replaced in rmx3371_lineage_hw.xml: this copy only has the old HIDL service -->
+  <remove-project name="platform/external/v4l2_codec2" />
 </manifest>

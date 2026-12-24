@@ -39,6 +39,7 @@ These change the ROM itself, because nothing in our own repositories can do the 
 |---|---|---|
 | packages/modules/Connectivity | both | On kernels from 7.2 on, ClatCoordinator aborts system_server (a crash loop) when a BPF pin has a different SELinux context. LineageOS change 494663 by Yumi Yukimura (review.lineageos.org, not merged in lineage-24.0 yet) logs it instead. |
 | bootable/recovery | AOSPA | Its recovery draws with Qualcomm's DRM code, which needs plane properties that only Qualcomm's downstream display driver has. On this kernel recovery and the offline charging screen would crash. The patch puts the AOSP files back. |
+| external/v4l2_codec2 | both | LineageOS's Codec2 service for the video block. Apps that read the pictures need the AIDL buffer pool, small input buffers must be allowed, Qualcomm's firmware only decodes HEVC when the headers come with the first picture, and seeking must not mix up old and new buffers. Two patches keep the service alive when an app dies in the middle of a video and when several apps create the first decoder at once. |
 
 **A `repo sync` drops them.** Apply them again after every sync:
 
@@ -66,7 +67,7 @@ m
 ## Build AOSPA
 
 Two more manifests: one removes Qualcomm repositories that only build with Qualcomm's own
-per-SoC HALs, the other adds the LineageOS IMS stack.
+per-SoC HALs, the other adds the LineageOS IMS stack and video service.
 
 ```bash
 mkdir aospa && cd aospa
@@ -107,6 +108,21 @@ What to know about AOSPA:
 - Its SELinux rules use a few types of Qualcomm's own policy, which this device does not
   include. `sepolicy/aospa` defines them. When an update brings an "unknown type" error,
   add the type there.
+
+## Hardware video
+
+- H.264, HEVC and VP9 are decoded on the video block (kernel driver `iris`, service
+  `external/v4l2_codec2`). VP8, AV1, 10-bit video and recording use Android's software codecs.
+- The decoders are listed twice, in `media/media_codecs_c2.xml` and as
+  `ro.vendor.v4l2_codec2.decoder.supported.*` in `device.mk`. Keep both lists the same.
+- The kernel branch has fixes for `iris` that are not upstream: look at the commits that
+  start with "media: iris".
+- When the video service crashes, init only says "received SIGSYS": its seccomp policy stops
+  the crash reporter as well. To get a tombstone, add these calls to a copy of
+  `/vendor/etc/seccomp_policy/android.hardware.media.c2-extended-seccomp_policy`, mount it over
+  the original and restart the service: socket, connect, sendto, sendmsg, recvfrom, fcntl,
+  setsockopt, getsockopt, getsockname, clock_nanosleep, getpriority, wait4, uname, kill, getppid,
+  sched_getscheduler, sched_getparam, execve.
 
 ## Heat control
 

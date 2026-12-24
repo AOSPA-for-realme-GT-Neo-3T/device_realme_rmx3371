@@ -22,10 +22,15 @@ TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/Image
 TARGET_KERNEL_MIXED_MODE := false
 
 # Platform patches (patches/), which a repo sync drops. Stop here rather than build a ROM
-# that crash-loops (ClatCoordinator, every ROM) or has no recovery (minui, AOSPA).
+# that crash-loops (ClatCoordinator, every ROM), has no recovery (minui, AOSPA) or whose
+# video decoders fail (v4l2_codec2, every ROM).
 RMX3371_UNPATCHED := $(shell grep -l -e 'ALOGF..context of' -e primary_smart_plane_id \
     packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp \
-    bootable/recovery/minui/graphics_drm.cpp)
+    bootable/recovery/minui/graphics_drm.cpp) \
+    $(shell grep -L -e AidlBufferPoolData -e reuseVideoFrame -e dropReference -e no_buffers \
+    external/v4l2_codec2/components/VideoFramePool.cpp external/v4l2_codec2/v4l2/V4L2Decoder.cpp \
+    external/v4l2_codec2/components/DecodeComponent.cpp \
+    external/v4l2_codec2/v4l2/V4L2DevicePoller.cpp)
 ifneq ($(strip $(RMX3371_UNPATCHED)),)
 $(error Not patched: $(RMX3371_UNPATCHED). Run $(DEVICE_PATH)/tools/apply-patches.sh)
 endif
@@ -54,6 +59,23 @@ TARGET_THERMAL_HAL := linaro-libpm
 
 # Power HAL: AOSP's example plus double tap to wake (power/)
 TARGET_POWER_HAL := rmx3371
+
+# Video decoding on the SoC's video block with LineageOS's V4L2 Codec2 service. The kernel must
+# use the iris driver: with venus this service can't start any decoder. Decoders only; recording
+# stays in software until the encoder has been tested.
+# manifest/aospa replaces AOSPA's external/v4l2_codec2, a CAF copy without the AIDL service.
+# Pool mask: LineageOS's value for the AIDL service (0x1f50000) and GRALLOC (bit 17), which apps
+# need that read the pictures instead of showing them.
+TARGET_MEDIA_C2_HAL := v4l2_codec2
+TARGET_V4L2_CODEC2_USE_EXAMPLE_CONFIGURATION := false
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/media/media_codecs_c2.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_c2.xml
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.vendor.v4l2_codec2.decoder.supported.h264=true \
+    ro.vendor.v4l2_codec2.decoder.supported.hevc=true \
+    ro.vendor.v4l2_codec2.decoder.supported.vp9=true \
+    ro.vendor.v4l2_codec2.decode_concurrent_instances=8 \
+    debug.stagefright.c2-poolmask=0x1f70000
 
 # Inherit from mainline/qcom-common
 $(call inherit-product, device/mainline/qcom-common/mainline_qcom-common.mk)
