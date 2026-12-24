@@ -2,21 +2,20 @@
 // SPDX-FileCopyrightText: The LineageOS Project
 // SPDX-License-Identifier: Apache-2.0
 //
+// Lights HAL (panel backlight), from LineageOS hardware/lineage/interfaces/light.
+// Kept here under its own name so the device does not depend on that
+// repository, which clashes with AOSPA's vendor/aospa/interfaces.
+//
 
 cc_binary {
-    name: "android.hardware.light-service.lineage",
+    name: "android.hardware.light-service.rmx3371",
     defaults: ["hidl_defaults"],
     vendor: true,
     relative_install_path: "hw",
-    init_rc: ["android.hardware.light-service.lineage.rc"],
-    vintf_fragments: ["android.hardware.light-service.lineage.xml"],
-    cflags: select(soong_config_variable("lineagelight", "scan_for_backlight_devices"), {
-        true: ["-DSCAN_FOR_BACKLIGHT_DEVICES"],
-        default: [],
-    }) + select(soong_config_variable("lineagelight", "snap_rgb_to_pure"), {
-        true: ["-DSNAP_RGB_TO_PURE"],
-        default: [],
-    }),
+    init_rc: ["android.hardware.light-service.rmx3371.rc"],
+    vintf_fragments: ["android.hardware.light-service.rmx3371.xml"],
+    // The panel is /sys/class/backlight/ae94000.dsi.0, not one of the HAL's known names.
+    cflags: ["-DSCAN_FOR_BACKLIGHT_DEVICES"],
     srcs: [
         "devices/BacklightDevice.cpp",
         "devices/LedDevice.cpp",
@@ -35,12 +34,12 @@ cc_binary {
         "android.hardware.light-V2-ndk",
     ],
     static_libs: [
-        "libvendor.lineage.light.Props",
+        "libandroid.hardware.light.rmx3371.Props",
     ],
 }
 
 sysprop_library {
-    name: "vendor.lineage.light.Props",
+    name: "android.hardware.light.rmx3371.Props",
     srcs: ["light.sysprop"],
     property_owner: "Vendor",
     vendor: true,

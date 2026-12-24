@@ -1,4 +1,4 @@
-service vendor.usb-default /vendor/bin/hw/android.hardware.usb-service.basic
+service vendor.usb-default /vendor/bin/hw/android.hardware.usb-service.rmx3371
     interface aidl android.hardware.usb.IUsb/default
     class hal
     user root

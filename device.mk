@@ -21,8 +21,13 @@ TARGET_VIBRATOR_HAL := mainline
 TARGET_SENSORS_HAL := mainline
 TARGET_SUPPORTS_SUSPEND := false
 
-# Light HAL: find the panel backlight (/sys/class/backlight/ae94000.dsi.0)
-TARGET_LIGHT_HAL_SCAN_FOR_BACKLIGHT_DEVICES := true
+# Light and USB HALs: LineageOS's, carried in light/ and usb/ so that the device
+# also builds on ROMs without hardware/lineage/interfaces
+TARGET_LIGHT_HAL := rmx3371
+TARGET_USB_HAL := rmx3371
+PRODUCT_PACKAGES += \
+    android.hardware.light-service.rmx3371 \
+    android.hardware.usb-service.rmx3371
 
 # Thermal HAL (linaro libpm, reads the kernel thermal zones over thermal netlink). The kernel does
 # the throttling (DT thermal zones); the HAL reports temperatures / thermal status to Android.
