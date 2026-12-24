@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Status bar next to the camera hole. Values from the CAF tree of the same device. -->
+<resources>
+    <dimen name="status_bar_padding_start">0px</dimen>
+    <dimen name="status_bar_padding_end">28px</dimen>
+    <dimen name="status_bar_padding_top">11px</dimen>
+</resources>
