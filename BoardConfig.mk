@@ -64,7 +64,7 @@ BOARD_KERNEL_CMDLINE := \
     loglevel=7 \
     audit=0 \
     panic=30 \
-    reboot=warm \
+    reboot=panic_warm \
     hw_protection=reboot
 
 # SELinux: device policy (rules for the context= mounts in fstab.rmx3371)
