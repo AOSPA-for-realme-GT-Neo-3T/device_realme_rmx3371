@@ -11,6 +11,15 @@ DEVICE_PATH := device/realme/rmx3371_mainline
 AB_OTA_UPDATER := true
 TARGET_BOOT_HAL := qcom-caf-aidl
 
+# Platform patches (patches/), which a repo sync drops. Stop here rather than build a ROM
+# that crash-loops (ClatCoordinator, every ROM) or has no recovery (minui, AOSPA).
+RMX3371_UNPATCHED := $(shell grep -l -e 'ALOGF..context of' -e primary_smart_plane_id \
+    packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp \
+    bootable/recovery/minui/graphics_drm.cpp)
+ifneq ($(strip $(RMX3371_UNPATCHED)),)
+$(error Not patched: $(RMX3371_UNPATCHED). Run $(DEVICE_PATH)/tools/apply-patches.sh)
+endif
+
 # SoC (must be set before mainline/qcom-common is inherited)
 TARGET_QCOM_SOC_FAMILY := sm8250
 
