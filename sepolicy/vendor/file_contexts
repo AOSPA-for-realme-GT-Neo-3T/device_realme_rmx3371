@@ -5,6 +5,7 @@
 /(vendor|system/vendor)/bin/rmx3371-mcfg-reader u:object_r:vendor_rmx_mcfg_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.camera\.provider-service\.rmx3371 u:object_r:hal_camera_default_exec:s0
 /(vendor|system/vendor)/bin/rmx3371-imsdcm u:object_r:vendor_rmx_imsdcm_exec:s0
+/(vendor|system/vendor)/bin/init\.rmx3371\.netwatch\.sh u:object_r:vendor_rmx_netwatch_exec:s0
 
 # Fingerprint (SELinux is permissive on this ROM; these give the services their domains)
 /(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.rmx3371 u:object_r:hal_fingerprint_default_exec:s0

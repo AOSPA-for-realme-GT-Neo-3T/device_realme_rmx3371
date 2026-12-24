@@ -127,6 +127,20 @@ What to know about AOSPA:
 - `drivers/gpu/drm/msm` converts every video with the matrix of its own color standard. The
   display service passes it on as `COLOR_ENCODING` and `COLOR_RANGE`.
 
+## Mobile network
+
+ModemManager talks to the modem over QRTR, and `mm-radio` connects it to Android. What brings
+the network back after a failure, from the inside out:
+
+- The kernel resets the link when the modem resets itself, and `mhi_pci_generic` starts the modem
+  again. That takes about 7 s. The state is in `mhi_recovery_state` of the PCI device 0002:01:00.0.
+- ModemManager tries again when the modem doesn't answer, `mm-radio` lets go of the modem when
+  ModemManager ends, and `rmx3371-imsdcm` (calls over LTE) waits for the modem.
+- `netwatch/init.rmx3371.netwatch.sh` looks every 15 s. If there is no modem in ModemManager
+  although it runs, it restarts the services and then resets the modem. It logs to dmesg.
+
+`echo 1 > /sys/bus/mhi/devices/mhi1/soc_reset` resets only the modem.
+
 ## Heat control
 
 - The limits are in the kernel's device tree, zone `skin-msm-thermal`: one fixed limit per

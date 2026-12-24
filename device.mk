@@ -213,11 +213,11 @@ PRODUCT_PACKAGES += \
     rmx3371-dbus.conf \
     rmx3371-modem-manager.rc \
     mm_udev_rules_candidate \
-    mm_udev_rules_qcom_soc
+    mm_udev_rules_qcom_soc \
+    mmcli
 
 PRODUCT_PACKAGES_DEBUG += \
     rmx3371-imsdcm \
-    mmcli \
     ssccli \
     media-ctl \
     v4l2-ctl
@@ -236,6 +236,11 @@ endif
 PRODUCT_SOONG_NAMESPACES += \
     $(DEVICE_PATH) \
     kernel/mainline/configs
+
+# Brings mobile service back when ModemManager has lost the running modem
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/netwatch/init.rmx3371.netwatch.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rmx3371.netwatch.rc \
+    $(DEVICE_PATH)/netwatch/init.rmx3371.netwatch.sh:$(TARGET_COPY_OUT_VENDOR)/bin/init.rmx3371.netwatch.sh
 
 # VINTF
 TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true

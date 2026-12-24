@@ -1,0 +1,7 @@
+# Restarts ModemManager and the radio service when they have lost the modem
+type vendor_rmx_netwatch, domain;
+type vendor_rmx_netwatch_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(vendor_rmx_netwatch)
+allow vendor_rmx_netwatch vendor_shell_exec:file rx_file_perms;
+allow vendor_rmx_netwatch vendor_toolbox_exec:file rx_file_perms;
+wakelock_use(vendor_rmx_netwatch)

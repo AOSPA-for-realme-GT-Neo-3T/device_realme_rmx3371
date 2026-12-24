@@ -1,0 +1,14 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+service vendor.rmx-netwatch /vendor/bin/init.rmx3371.netwatch.sh
+    class late_start
+    user root
+    group root radio system
+    capabilities BLOCK_SUSPEND
+    disabled
+
+on property:sys.boot_completed=1
+    start vendor.rmx-netwatch
