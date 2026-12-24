@@ -31,6 +31,7 @@
 #endif
 
 static volatile sig_atomic_t stop_flag;
+static bool modem_gone;
 #include "control.h"
 static int server=-1,done=-1;
 static uint32_t local_node;
@@ -135,7 +136,11 @@ static void receive_one(void){
         struct qrtr_ctrl_pkt event;
         memcpy(&event,b,sizeof(event));
         if(event.cmd==QRTR_TYPE_DEL_CLIENT && event.client.node==3)peer_gone(&engine,event.client.port);
-        if(event.cmd==QRTR_TYPE_BYE && event.client.node==3)stop_flag=1;
+        // The modem restarts. Auto mode ends this session only and waits for the next one.
+        if(event.cmd==QRTR_TYPE_BYE && event.client.node==3){
+            modem_gone=true;
+            if(!auto_mode)stop_flag=1;
+        }
     }else if(from.sq_node==3 && from.sq_port>0 && from.sq_port<QRTR_PORT_CTRL) {
         requests++;
         if(requests<=12 && n>=7 && !b[0] && !b[4] && b[3]!=ACT && b[3]!=DEACT)
@@ -268,7 +273,7 @@ static int serve(void){
         }
         if(!session_permitted(clock_seconds()))break;
         if(f[0].revents&POLLIN)receive_one();
-        if(stop_flag || (auto_mode && vowifi_active(clock_seconds())))break;
+        if(stop_flag || modem_gone || (auto_mode && vowifi_active(clock_seconds())))break;
         if(engine.state==CANCELLING)session_cancel(session);
         if(f[1].revents&POLLIN)finish_job();
         if(!task.running && clock_seconds()>=next){
@@ -324,7 +329,7 @@ auto_retry:
         sleep(1);
         goto auto_retry;
     }
-    attempted=false;got_address=false;attempts=0;requests=0;
+    attempted=false;got_address=false;attempts=0;requests=0;modem_gone=false;
     memset(&engine,0,sizeof(engine));
     memset(&task,0,sizeof(task));
     session=session_new(android_mode?UINT_MAX:(unsigned)strtoul(argv[2],NULL,10));
