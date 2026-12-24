@@ -1,9 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <resources>
+    <!-- No navigation keys on this device. -->
+    <bool name="config_showNavigationBar">true</bool>
+
+    <!-- AOSPA: the code behind the off-screen gestures. Without it, nothing but the
+         power key wakes the device. -->
+    <bool name="config_enableKeyHandler">true</bool>
+
     <!-- The touchscreen wakes the device on a double tap while the panel is off
          (Power HAL Mode::DOUBLE_TAP_TO_WAKE). -->
     <bool name="config_supportDoubleTapWake">true</bool>
+
+    <!-- The same on AOSPA, where it is one of the off-screen gestures in Settings
+         (with TARGET_TAP_TO_WAKE_NODE): the driver sends KEY_WAKEUP, and by default
+         that wakes the device. -->
+    <integer name="config_doubleTapKeyCode">143</integer>
+    <integer name="config_doubleTapDefault">1</integer>
 
     <!-- Screen-off fingerprint unlock: while the screen is off SystemUI's doze
          service listens to the UDFPS sensor (sensors/udfps) and shows only the

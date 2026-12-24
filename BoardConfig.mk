@@ -73,6 +73,10 @@ ifneq ($(wildcard vendor/aospa/sepolicy),)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/aospa
 endif
 
+# Double tap to wake: the touch driver's switch, for AOSPA's gesture settings
+# (LineageOS uses our Power HAL)
+TARGET_TAP_TO_WAKE_NODE := /sys/bus/i2c/devices/13-0038/double_tap_enable
+
 # Display
 TARGET_SCREEN_DENSITY := 480
 

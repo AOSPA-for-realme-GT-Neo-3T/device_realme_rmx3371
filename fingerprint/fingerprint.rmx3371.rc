@@ -25,8 +25,9 @@ on post-fs-data
     start vendor.qsee-supplicant
 
 on boot
-    # Touchscreen gestures while the panel is off: double tap (Power HAL),
-    # finger on the sensor area (fingerprint HAL)
+    # Touchscreen gestures while the panel is off: double tap (our Power HAL on
+    # LineageOS, vendor.aospa.power on AOSPA), finger on the sensor area
+    # (fingerprint HAL)
     chown system system /sys/bus/i2c/devices/13-0038/double_tap_enable
     chown system system /sys/bus/i2c/devices/13-0038/fod_wake_enable
     chown system system /sys/kernel/oplus_display/hbm
