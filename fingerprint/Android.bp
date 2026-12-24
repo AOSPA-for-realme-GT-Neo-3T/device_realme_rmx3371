@@ -40,8 +40,18 @@ cc_binary {
         "android.hardware.biometrics.common.util",
     ],
     static_libs: [
-        "libandroid.hardware.biometrics.fingerprint.lineage.Props",
+        "libandroid.hardware.biometrics.fingerprint.rmx3371.Props",
     ],
+    vendor: true,
+}
+
+// Fingerprint HAL properties, copied from hardware/lineage/interfaces so the
+// HAL builds on ROMs without that repository (AOSPA). The module name in
+// fingerprint.sysprop stays the same, so the code is unchanged.
+sysprop_library {
+    name: "android.hardware.biometrics.fingerprint.rmx3371.Props",
+    srcs: ["fingerprint.sysprop"],
+    property_owner: "Vendor",
     vendor: true,
 }
 
