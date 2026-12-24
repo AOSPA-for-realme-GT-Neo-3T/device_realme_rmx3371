@@ -11,3 +11,7 @@ vendor.hwc.drm.device=/dev/dri/card1
 # Android NETWORK_MODE_NR_LTE_GSM_WCDMA. Carrier, admin and user restrictions
 # and the modem's advertised combinations determine the effective radio mode.
 ro.telephony.default_network=26
+
+# App compilation (dex2oat) without the prime core, as AOSPA has it for this chip.
+dalvik.vm.dex2oat-cpu-set=0,1,2,3,4,5,6
+dalvik.vm.dex2oat-threads=6

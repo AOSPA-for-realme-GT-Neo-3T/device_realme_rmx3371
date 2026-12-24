@@ -54,3 +54,9 @@ on property:sys.boot_completed=1
     write /dev/cpuset/background/cpus 0-1
     write /dev/cpuset/system-background/cpus 0-3
     write /dev/cpuset/restricted/cpus 0-3
+    # Real-time threads ask for full speed by default (1024). Only the prime core offers that
+    # much, so every interrupt thread sent it to 3187 MHz and the memory to its top speed, even
+    # on an idle screen. Qualcomm sets 0 on its own chips; 256 keeps them on the big cores.
+    write /proc/sys/kernel/sched_util_clamp_min_rt_default 256
+    # App compilation: at most half of a core's capacity, so that updates do not heat the phone.
+    write /dev/cpuctl/dex2oat/cpu.uclamp.max 50
