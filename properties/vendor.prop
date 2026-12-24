@@ -12,6 +12,11 @@ vendor.hwc.drm.device=/dev/dri/card1
 # and the modem's advertised combinations determine the effective radio mode.
 ro.telephony.default_network=26
 
+# Let the display hardware combine the layers. With its default colour mode ("native")
+# SurfaceFlinger marks some layers as "unknown" colour space; the composer takes that for a mix
+# of colour spaces and sends every single frame through the GPU. 7 = offer sRGB only.
+vendor.hwc.drm.force_color_mode=7
+
 # App compilation (dex2oat) without the prime core, as AOSPA has it for this chip.
 dalvik.vm.dex2oat-cpu-set=0,1,2,3,4,5,6
 dalvik.vm.dex2oat-threads=6
