@@ -22,15 +22,16 @@ TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/Image
 TARGET_KERNEL_MIXED_MODE := false
 
 # Platform patches (patches/), which a repo sync drops. Stop here rather than build a ROM
-# that crash-loops (ClatCoordinator, every ROM), has no recovery (minui, AOSPA) or whose
-# video decoders fail (v4l2_codec2, every ROM).
+# that crash-loops (ClatCoordinator, every ROM), has no recovery (minui, AOSPA), whose video
+# decoders fail (v4l2_codec2, every ROM) or that needs the GPU for SD video (drm_hwcomposer).
 RMX3371_UNPATCHED := $(shell grep -l -e 'ALOGF..context of' -e primary_smart_plane_id \
     packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp \
     bootable/recovery/minui/graphics_drm.cpp) \
-    $(shell grep -L -e AidlBufferPoolData -e reuseVideoFrame -e dropReference -e no_buffers \
+    $(shell grep -L -e AidlBufferPoolData -e reuseVideoFrame -e dropReference -e no_buffers -e 'BT[.]601' \
     external/v4l2_codec2/components/VideoFramePool.cpp external/v4l2_codec2/v4l2/V4L2Decoder.cpp \
     external/v4l2_codec2/components/DecodeComponent.cpp \
-    external/v4l2_codec2/v4l2/V4L2DevicePoller.cpp)
+    external/v4l2_codec2/v4l2/V4L2DevicePoller.cpp \
+    external/drm_hwcomposer-upstream/hwc3/ComposerClientUtils.cpp)
 ifneq ($(strip $(RMX3371_UNPATCHED)),)
 $(error Not patched: $(RMX3371_UNPATCHED). Run $(DEVICE_PATH)/tools/apply-patches.sh)
 endif

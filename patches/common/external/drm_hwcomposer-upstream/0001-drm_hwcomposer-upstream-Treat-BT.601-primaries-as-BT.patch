@@ -1,0 +1,45 @@
+From 65a8ae0fc2576fc618664814a50044ad6cedbf1f Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Wed, 23 Dec 2026 11:45:28 +0000
+Subject: [PATCH] drm_hwcomposer-upstream: Treat BT.601 primaries as BT.709
+
+Without a color pipeline per plane, a frame whose layers have different
+colorspaces is composed by the GPU. The UI is BT.709, and SD video is
+often BT.601, so every screen with such a video on it went through the
+GPU, for a difference between the primaries that nobody can see.
+
+Map both to BT.709 for the gamut. The YCbCr matrix still follows the
+dataspace, through the COLOR_ENCODING and COLOR_RANGE properties of the
+plane.
+
+Test: an H.264 video with BT.601 full range is a DEVICE layer on SM8250
+---
+ hwc3/ComposerClientUtils.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/hwc3/ComposerClientUtils.cpp b/hwc3/ComposerClientUtils.cpp
+index 7ba202d..059e70e 100644
+--- a/hwc3/ComposerClientUtils.cpp
++++ b/hwc3/ComposerClientUtils.cpp
+@@ -114,13 +114,16 @@ std::optional<HwcColorspace> AidlToColorspace(
+   int32_t standard = static_cast<int32_t>(dataspace) &
+                      static_cast<int32_t>(common::Dataspace::STANDARD_MASK);
+   switch (standard) {
++    // The primaries of BT.601 are almost those of BT.709. If they were told
++    // apart, every screen with an SD video on it would be composed by the GPU,
++    // because the layers of the UI are BT.709. The YCbCr matrix, which does
++    // make a difference, comes from the color encoding.
+     case static_cast<int32_t>(common::Dataspace::STANDARD_BT709):
+-      return HwcColorspace::kBt709;
+     case static_cast<int32_t>(common::Dataspace::STANDARD_BT601_625):
+     case static_cast<int32_t>(common::Dataspace::STANDARD_BT601_625_UNADJUSTED):
+     case static_cast<int32_t>(common::Dataspace::STANDARD_BT601_525):
+     case static_cast<int32_t>(common::Dataspace::STANDARD_BT601_525_UNADJUSTED):
+-      return HwcColorspace::kBt601;
++      return HwcColorspace::kBt709;
+     case static_cast<int32_t>(common::Dataspace::STANDARD_DCI_P3):
+       return HwcColorspace::kDciP3;
+     case static_cast<int32_t>(common::Dataspace::STANDARD_BT2020):
+-- 
+2.53.0
+

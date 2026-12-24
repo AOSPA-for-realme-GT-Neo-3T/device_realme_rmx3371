@@ -39,6 +39,7 @@ These change the ROM itself, because nothing in our own repositories can do the 
 |---|---|---|
 | packages/modules/Connectivity | both | On kernels from 7.2 on, ClatCoordinator aborts system_server (a crash loop) when a BPF pin has a different SELinux context. LineageOS change 494663 by Yumi Yukimura (review.lineageos.org, not merged in lineage-24.0 yet) logs it instead. |
 | bootable/recovery | AOSPA | Its recovery draws with Qualcomm's DRM code, which needs plane properties that only Qualcomm's downstream display driver has. On this kernel recovery and the offline charging screen would crash. The patch puts the AOSP files back. |
+| external/drm_hwcomposer-upstream | both | LineageOS's display service, for the mainline display driver. It composed every screen with an SD video (BT.601) on it with the GPU, because the UI is BT.709. The primaries are almost the same, and the kernel converts each video with its own matrix. |
 | external/v4l2_codec2 | both | LineageOS's Codec2 service for the video block. Apps that read the pictures need the AIDL buffer pool, small input buffers must be allowed, Qualcomm's firmware only decodes HEVC when the headers come with the first picture, and seeking must not mix up old and new buffers. Two patches keep the service alive when an app dies in the middle of a video and when several apps create the first decoder at once. |
 
 **A `repo sync` drops them.** Apply them again after every sync:
@@ -123,6 +124,8 @@ What to know about AOSPA:
   the original and restart the service: socket, connect, sendto, sendmsg, recvfrom, fcntl,
   setsockopt, getsockopt, getsockname, clock_nanosleep, getpriority, wait4, uname, kill, getppid,
   sched_getscheduler, sched_getparam, execve.
+- `drivers/gpu/drm/msm` converts every video with the matrix of its own color standard. The
+  display service passes it on as `COLOR_ENCODING` and `COLOR_RANGE`.
 
 ## Heat control
 
