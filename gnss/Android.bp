@@ -1,0 +1,28 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// GPS through the location service of the modem (QMI over QRTR), without closed parts
+cc_binary {
+    name: "android.hardware.gnss-service.rmx3371",
+    vendor: true,
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.gnss-service.rmx3371.rc"],
+    vintf_fragments: ["android.hardware.gnss-service.rmx3371.xml"],
+    srcs: [
+        "Gnss.cpp",
+        "LocService.cpp",
+        "service.cpp",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+    shared_libs: [
+        "android.hardware.gnss-V4-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+    ],
+}

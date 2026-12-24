@@ -141,6 +141,14 @@ the network back after a failure, from the inside out:
 
 `echo 1 > /sys/bus/mhi/devices/mhi1/soc_reset` resets only the modem.
 
+## GPS
+
+`gnss/` is an open GNSS HAL. The receiver is in the modem, and the HAL uses its location service
+(QMI service 16) over QRTR. The modem refuses every session until somebody unlocks the receiver;
+the HAL does that whenever the modem starts. Android downloads orbit data from the servers in
+`gnss/gps_debug.conf`. With it, the first position after a cold start indoors takes 31 instead of
+98 s.
+
 ## Heat control
 
 - The limits are in the kernel's device tree, zone `skin-msm-thermal`: one fixed limit per

@@ -1,0 +1,2 @@
+# The location service of the modem is reached over QRTR
+allow hal_gnss_default self:qipcrtr_socket create_socket_perms_no_ioctl;

@@ -223,7 +223,7 @@ PRODUCT_PACKAGES_DEBUG += \
     v4l2-ctl
 
 PRODUCT_COPY_FILES += \
-    $(foreach f,telephony.data telephony.messaging sensor.light sensor.proximity,frameworks/native/data/etc/android.hardware.$(f).xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.$(f).xml)
+    $(foreach f,location.gps telephony.data telephony.messaging sensor.light sensor.proximity,frameworks/native/data/etc/android.hardware.$(f).xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.$(f).xml)
 
 # Engineering only. Allow Android to reach IRadioVoice over ModemManager.
 # android.hardware.telephony.ims comes with generic-ims, below.
@@ -241,6 +241,12 @@ PRODUCT_SOONG_NAMESPACES += \
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/netwatch/init.rmx3371.netwatch.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rmx3371.netwatch.rc \
     $(DEVICE_PATH)/netwatch/init.rmx3371.netwatch.sh:$(TARGET_COPY_OUT_VENDOR)/bin/init.rmx3371.netwatch.sh
+
+# GPS: the location service of the modem over QRTR (gnss/)
+PRODUCT_PACKAGES += \
+    android.hardware.gnss-service.rmx3371
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/gnss/gps_debug.conf:$(TARGET_COPY_OUT_VENDOR)/etc/gps_debug.conf
 
 # VINTF
 TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true
