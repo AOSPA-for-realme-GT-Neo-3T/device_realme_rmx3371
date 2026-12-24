@@ -12,6 +12,9 @@
          UDFPS overlay is shown. -->
     <bool name="config_udfpsFrameworkDimming">true</bool>
 
+    <!-- Tell the user when the phone gets too hot. -->
+    <integer name="config_showTemperatureWarning">1</integer>
+
     <!-- Stock panel table (oplus,dsi-fod-brightness, backlight 0-2047 to alpha)
          re-keyed to Android's brightness (x100000) through this ROM's measured
          brightness-to-backlight curve: notes/fod/dim-table.py. -->

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <resources>
+    <!-- Switch off at 60.0 C battery temperature (AOSP: 68.0). -->
+    <integer name="config_shutdownBatteryTemperature">600</integer>
+
     <!-- No navigation keys on this device. -->
     <bool name="config_showNavigationBar">true</bool>
 
