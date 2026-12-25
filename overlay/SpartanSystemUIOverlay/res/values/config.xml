@@ -59,4 +59,9 @@
         <item>896476,44</item>
         <item>1000000,40</item>
     </string-array>
+
+    <!-- "Charging rapidly" from this input power on, in microwatts. The charger takes at most 1.5 A at 5 V. With the
+         default of 7.5 W a voltage slightly above 5 V was enough for that text. -->
+    <integer name="config_chargingFastThreshold">10000000</integer>
+    <integer name="config_chargingFastThreshold_v2">10000000</integer>
 </resources>
