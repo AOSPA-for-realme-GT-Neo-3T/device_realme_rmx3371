@@ -18,3 +18,7 @@
 /data/vendor/fingerprint(/.*)?              u:object_r:fingerprint_vendor_data_file:s0
 /dev/tee0                                   u:object_r:tee_device:s0
 /dev/teepriv0                               u:object_r:tee_device:s0
+
+# Dolby
+/(vendor|system/vendor)/bin/hw/vendor\.dolby\.hardware\.dms@2\.0-service u:object_r:vendor_spartan_dolby_exec:s0
+/data/vendor/dolby(/.*)?                    u:object_r:vendor_spartan_dolby_data_file:s0

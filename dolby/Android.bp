@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+vintf_fragment {
+    name: "vendor.dolby.hardware.dms@2.0-service.xml",
+    src: "vendor.dolby.hardware.dms@2.0-service.xml",
+    vendor: true,
+}
+
+vintf_fragment {
+    name: "android.hidl.manager.spartan.xml",
+    src: "android.hidl.manager.spartan.xml",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "init.spartan.dolby.rc",
+    src: "init.spartan.dolby.rc",
+    sub_dir: "init",
+    vendor: true,
+}

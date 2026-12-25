@@ -89,6 +89,13 @@ TARGET_AUDIO_MAINLINE_UCM_PROFILES := base
 PRODUCT_COPY_FILES += \
     $(call find-copy-subdir-files,*,$(DEVICE_PATH)/audio/ucm2/,$(TARGET_COPY_OUT_VENDOR)/etc/alsa/ucm2/)
 
+# Bluetooth: no aptX Adaptive (see the overlay)
+PRODUCT_PACKAGES += \
+    SpartanBluetoothOverlay
+
+# Dolby Atmos
+$(call inherit-product, $(DEVICE_PATH)/dolby/dolby.mk)
+
 # Bootanimation
 TARGET_SCREEN_WIDTH := 1080
 TARGET_SCREEN_HEIGHT := 2400
