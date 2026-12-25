@@ -10,8 +10,10 @@
 
 #include <atomic>
 #include <cstring>
+#include <chrono>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -65,6 +67,23 @@ std::mutex sPointerLock;
 bool sPointerDown;
 
 /*
+ * A touch begins when the finger reaches the edge of the sensor, and with the
+ * light ready after a few milliseconds the picture is often taken before the
+ * finger lies on it. The library takes one picture per touch. So a miss is not
+ * reported while the finger stays down: the library gets the touch again and
+ * takes another picture, with the light still on. All under sPointerLock.
+ */
+constexpr int kMaxRetries = 2;
+constexpr auto kRetryDelay = std::chrono::milliseconds(10);
+struct {
+    unsigned int id;    /* counts touches */
+    int x, y;
+    int retries;
+    bool goodPicture;   /* held back: SystemUI turns the light off with it */
+    bool missed;        /* held back: "not recognised" */
+} sTouch;
+
+/*
  * SystemUI shows the light and a dim layer in one frame, and the kernel turns HBM on and off with
  * that frame. Without it (LineageOS) HBM is switched here.
  */
@@ -97,6 +116,32 @@ void netlinkEvent(const std::string& event) {
 
 void notify(const fingerprint_msg_t& msg) {
     if (sNotify) sNotify(&msg);
+}
+
+void notifyGoodPicture() {
+    fingerprint_msg_t msg = {};
+    msg.type = FINGERPRINT_ACQUIRED;
+    msg.data.acquired.acquired_info = FINGERPRINT_ACQUIRED_GOOD;
+    notify(msg);
+}
+
+void notifyMiss() {
+    fingerprint_msg_t msg = {};
+    msg.type = FINGERPRINT_AUTHENTICATED;
+    notify(msg);
+}
+
+/* The library is still busy with the last picture while it reports the result. */
+void retryLater(unsigned int id) {
+    std::thread([id] {
+        std::this_thread::sleep_for(kRetryDelay);
+        std::lock_guard<std::mutex> lock(sPointerLock);
+        if (!sPointerDown || sTouch.id != id || sOp != OP_AUTH) return;
+        ALOGI("picture %d of this touch", sTouch.retries + 1);
+        netlinkEvent("touch_up 540 2192");
+        netlinkEvent("touch_down " + std::to_string(sTouch.x) + " " + std::to_string(sTouch.y));
+        netlinkEvent("ui_ready");
+    }).detach();
 }
 
 /*
@@ -144,6 +189,13 @@ void onAcquired(void*, int info, int vendor) {
         ALOGD("acquired %d (vendor %d) not forwarded", info, vendor);
         return;
     }
+    if (info == FINGERPRINT_ACQUIRED_GOOD && sOp == OP_AUTH) {
+        std::lock_guard<std::mutex> lock(sPointerLock);
+        if (sPointerDown) {
+            sTouch.goodPicture = true;
+            return;
+        }
+    }
     fingerprint_msg_t msg = {};
     msg.type = FINGERPRINT_ACQUIRED;
     msg.data.acquired.acquired_info = static_cast<fingerprint_acquired_info_t>(info);
@@ -155,6 +207,21 @@ void onAuthenticated(void*, uint32_t fid, uint32_t gid, const uint8_t* hat, uint
     msg.type = FINGERPRINT_AUTHENTICATED;
     msg.data.authenticated.finger.fid = fid;
     msg.data.authenticated.finger.gid = gid;
+
+    bool goodPicture;
+    {
+        std::lock_guard<std::mutex> lock(sPointerLock);
+        if (!fid && sPointerDown && sOp == OP_AUTH && sTouch.retries < kMaxRetries) {
+            sTouch.retries++;
+            sTouch.missed = true;
+            retryLater(sTouch.id);
+            return;
+        }
+        goodPicture = sTouch.goodPicture;
+        sTouch.goodPicture = sTouch.missed = false;
+    }
+    if (goodPicture) notifyGoodPicture();
+
     if (fid) {
         if (hat && len == sizeof(hw_auth_token_t))
             memcpy(&msg.data.authenticated.hat, hat, sizeof(hw_auth_token_t));
@@ -356,17 +423,26 @@ fingerprint_device_t* AncDeviceOpen(fingerprint_notify_t notify) {
  */
 void AncDevicePointerDown(int x, int y) {
     std::lock_guard<std::mutex> lock(sPointerLock);
+    sTouch = {.id = sTouch.id + 1, .x = x, .y = y};
     netlinkEvent("touch_down " + std::to_string(x) + " " + std::to_string(y));
     if (!hbmFollowsFrame()) writeFile(kHbm, "1");
     sPointerDown = true;
 }
 
 void AncDevicePointerUp() {
-    std::lock_guard<std::mutex> lock(sPointerLock);
+    std::unique_lock<std::mutex> lock(sPointerLock);
     if (!sPointerDown) return;
     netlinkEvent("touch_up 540 2192");
     if (!hbmFollowsFrame()) writeFile(kHbm, "0");
     sPointerDown = false;
+
+    /* Lifted before the next picture: report the miss now, if anybody still waits for it */
+    const bool goodPicture = sTouch.goodPicture, missed = sTouch.missed;
+    sTouch.goodPicture = sTouch.missed = false;
+    lock.unlock();
+    if (sOp != OP_AUTH) return;
+    if (goodPicture) notifyGoodPicture();
+    if (missed) notifyMiss();
 }
 
 void AncDeviceUiReady() {
