@@ -5,4 +5,8 @@
     <dimen name="status_bar_padding_start">0px</dimen>
     <dimen name="status_bar_padding_end">28px</dimen>
     <dimen name="status_bar_padding_top">11px</dimen>
+
+    <!-- Size of one pixel in micrometres (6.62 inch, 1080x2400). SystemUI works out the size of the
+         fingerprint icon from it. The default of -1 gives an icon of -6000 pixels: a white strip. -->
+    <item name="pixel_pitch" format="float" type="dimen">63.9</item>
 </resources>
