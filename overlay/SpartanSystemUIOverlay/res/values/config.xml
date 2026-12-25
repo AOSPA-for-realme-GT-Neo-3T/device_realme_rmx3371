@@ -16,44 +16,43 @@
     <integer name="config_showTemperatureWarning">1</integer>
 
     <!-- Stock panel table (oplus,dsi-fod-brightness, backlight 0-2047 to alpha)
-         re-keyed to Android's brightness (x100000) through this ROM's measured
-         brightness-to-backlight curve. -->
+         re-keyed to Android's brightness (x1000000) through screenBrightnessMap
+         in displayconfig and the HLG curve of the display service. -->
     <string-array name="config_udfpsDimmingBrightnessAlphaArray" translatable="false">
-        <item>0,255</item>
-        <item>4,238</item>
-        <item>524,229</item>
-        <item>572,228</item>
-        <item>928,220</item>
-        <item>1510,210</item>
-        <item>2036,202</item>
-        <item>2696,194</item>
-        <item>4073,184</item>
-        <item>4520,176</item>
-        <item>4966,171</item>
-        <item>5814,165</item>
-        <item>6393,160</item>
-        <item>7750,152</item>
-        <item>8943,146</item>
-        <item>10149,139</item>
-        <item>11587,133</item>
-        <item>12727,128</item>
-        <item>14949,121</item>
-        <item>16726,116</item>
-        <item>18852,111</item>
-        <item>20611,106</item>
-        <item>24474,99</item>
-        <item>27814,94</item>
-        <item>30625,89</item>
-        <item>35296,83</item>
-        <item>37864,80</item>
-        <item>43724,74</item>
-        <item>49276,69</item>
-        <item>56286,64</item>
-        <item>60345,61</item>
-        <item>64483,58</item>
-        <item>66897,56</item>
-        <item>78627,50</item>
-        <item>89773,44</item>
-        <item>100000,40</item>
+        <item>0,236</item>
+        <item>4851,229</item>
+        <item>5266,228</item>
+        <item>8826,220</item>
+        <item>14331,210</item>
+        <item>19986,202</item>
+        <item>26375,194</item>
+        <item>39713,184</item>
+        <item>44358,176</item>
+        <item>49258,171</item>
+        <item>57358,165</item>
+        <item>63192,160</item>
+        <item>76328,152</item>
+        <item>87775,146</item>
+        <item>100922,139</item>
+        <item>114238,133</item>
+        <item>126407,128</item>
+        <item>147444,121</item>
+        <item>166387,116</item>
+        <item>186431,111</item>
+        <item>204273,106</item>
+        <item>242408,99</item>
+        <item>277236,94</item>
+        <item>303481,89</item>
+        <item>351591,83</item>
+        <item>375760,80</item>
+        <item>436285,74</item>
+        <item>491597,69</item>
+        <item>560155,64</item>
+        <item>602842,61</item>
+        <item>642124,58</item>
+        <item>666257,56</item>
+        <item>784961,50</item>
+        <item>896476,44</item>
+        <item>1000000,40</item>
     </string-array>
 </resources>

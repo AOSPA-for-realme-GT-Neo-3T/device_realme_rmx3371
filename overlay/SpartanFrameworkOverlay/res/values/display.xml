@@ -279,4 +279,7 @@
     <!-- The panel always runs at 120 Hz: do not hold apps at 60. -->
     <integer name="config_defaultRefreshRate">0</integer>
     <integer name="config_defaultPeakRefreshRate">120</integer>
+
+    <!-- Always-on display: about 20 nits -->
+    <item name="config_screenBrightnessDozeFloat" format="float" type="dimen">0.0157</item>
 </resources>
