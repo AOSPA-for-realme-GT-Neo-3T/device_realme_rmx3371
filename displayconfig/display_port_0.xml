@@ -7,10 +7,9 @@
      time: the screen had 350 nits where automatic brightness wanted 90.
 
      thermalThrottling: what the screen has to give up when the phone is hot, like in the stock table
-     (sys_thermal_control_config.xml: brightness and refreshRate). The status comes from the thermal
+     (sys_thermal_control_config.xml, only its brightness). The status comes from the thermal
      HAL (thermal-spartan.json: moderate 50, severe 54, critical 57 degrees next to the SoC), which
-     follows the trips of the kernel with their hysteresis. The limits are 345, 260 and 160 nits. The
-     panel itself always scans at 120 Hz, 60 is how often something new is drawn.
+     follows the trips of the kernel with their hysteresis. The limits are 345, 260 and 160 nits.
 
      Everything else about the display stays in the framework overlay. -->
 <displayConfiguration>
@@ -283,14 +282,5 @@
                 <brightness>0.129</brightness>
             </brightnessThrottlingPoint>
         </brightnessThrottlingMap>
-        <refreshRateThrottlingMap>
-            <refreshRateThrottlingPoint>
-                <thermalStatus>severe</thermalStatus>
-                <refreshRateRange>
-                    <minimum>0</minimum>
-                    <maximum>60</maximum>
-                </refreshRateRange>
-            </refreshRateThrottlingPoint>
-        </refreshRateThrottlingMap>
     </thermalThrottling>
 </displayConfiguration>

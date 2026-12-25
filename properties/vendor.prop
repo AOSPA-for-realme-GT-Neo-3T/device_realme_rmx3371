@@ -21,12 +21,11 @@ vendor.hwc.drm.force_color_mode=7
 dalvik.vm.dex2oat-cpu-set=0,1,2,3,4,5,6
 dalvik.vm.dex2oat-threads=6
 
-# The panel has one mode (120 Hz). With this Android can still draw less often, which it needs for the
-# limit of 60 on a hot phone (displayconfig/). Nothing else changes: no guessing from the content,
-# no default limit for games.
-ro.surface_flinger.enable_frame_rate_override=true
+# The panel has one mode (120 Hz), so always draw at that rate. If Android may draw less often, a video with 30
+# pictures per second slows everything down to 30: YouTube itself, the notification panel and the home screen
+# under a small video window.
+ro.surface_flinger.enable_frame_rate_override=false
 ro.surface_flinger.use_content_detection_for_refresh_rate=false
-ro.surface_flinger.game_default_frame_rate_override=120
 
 # Bluetooth: AOSPA offers LDAC and aptX HD (24 bit) only if the chip says that it supports them. There is no Qualcomm
 # service here that would ask it, so let the Bluetooth stack ask by itself. The chip is a QCA6391 ("hastings").
