@@ -1,4 +1,4 @@
-service vendor.camera-provider-rmx /vendor/bin/hw/android.hardware.camera.provider-service.spartan
+service vendor.camera-provider-spartan /vendor/bin/hw/android.hardware.camera.provider-service.spartan
     interface aidl android.hardware.camera.provider.ICameraProvider/internal/0
     class hal
     user cameraserver

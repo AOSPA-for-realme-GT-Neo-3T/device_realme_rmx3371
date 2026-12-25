@@ -1,5 +1,5 @@
 # The firmware VFAT mount is group system, readable without DAC override.
-service vendor.rmx-mcfg /vendor/bin/spartan-mcfg-reader
+service vendor.spartan-mcfg /vendor/bin/spartan-mcfg-reader
     class core
     user system
     group system
@@ -7,4 +7,4 @@ service vendor.rmx-mcfg /vendor/bin/spartan-mcfg-reader
     oneshot
 
 on post-fs
-    start vendor.rmx-mcfg
+    start vendor.spartan-mcfg

@@ -1,9 +1,9 @@
 # Userdebug only.
-# - vendor.rmx-imsdcm: single-session mode (compatible with b30-ims.py)
-# - vendor.rmx-imsdcm-auto: supervised lifecycle mode (waits for Jio LTE,
-#   recovers after bearer drop/modem reset, exits cleanly on vendor.rmx-ims-end)
-# Start vendor.rmx-ims-end for a graceful close. Init stop sends SIGKILL.
-service vendor.rmx-imsdcm /vendor/bin/spartan-imsdcm --android
+# - vendor.spartan-imsdcm: single-session mode (compatible with b30-ims.py)
+# - vendor.spartan-imsdcm-auto: supervised lifecycle mode (waits for Jio LTE,
+#   recovers after bearer drop/modem reset, exits cleanly on vendor.spartan-ims-end)
+# Start vendor.spartan-ims-end for a graceful close. Init stop sends SIGKILL.
+service vendor.spartan-imsdcm /vendor/bin/spartan-imsdcm --android
     class late_start
     user root
     group root radio
@@ -11,7 +11,7 @@ service vendor.rmx-imsdcm /vendor/bin/spartan-imsdcm --android
     disabled
     oneshot
 
-service vendor.rmx-imsdcm-auto /vendor/bin/spartan-imsdcm --auto
+service vendor.spartan-imsdcm-auto /vendor/bin/spartan-imsdcm --auto
     class late_start
     user root
     group root radio
@@ -19,7 +19,7 @@ service vendor.rmx-imsdcm-auto /vendor/bin/spartan-imsdcm --auto
     disabled
     oneshot
 
-service vendor.rmx-ims-end /vendor/bin/spartan-imsdcm --end
+service vendor.spartan-ims-end /vendor/bin/spartan-imsdcm --end
     class late_start
     user root
     group root
@@ -28,4 +28,4 @@ service vendor.rmx-ims-end /vendor/bin/spartan-imsdcm --end
     oneshot
 
 on property:sys.boot_completed=1
-    start vendor.rmx-imsdcm-auto
+    start vendor.spartan-imsdcm-auto

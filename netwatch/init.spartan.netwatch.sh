@@ -136,8 +136,8 @@ while :; do
     case "$ims" in
         waiting | waiting_modem | "") ;;
         *)
-            # Ended by itself, not by vendor.rmx-ims-end
-            if [ "$(getprop init.svc.vendor.rmx-imsdcm-auto)" != stopped ] ||
+            # Ended by itself, not by vendor.spartan-ims-end
+            if [ "$(getprop init.svc.vendor.spartan-imsdcm-auto)" != stopped ] ||
                [ "$(getprop vendor.spartan.ims.stop)" = 1 ]; then
                 ims_since=0
                 continue
@@ -150,7 +150,7 @@ while :; do
     ims_next=$((t + $(pause $ims_tries)))
     ims_since=0
     log "modem on $TECH, but the call daemon doesn't work ($ims): restart no. $ims_tries"
-    stop vendor.rmx-imsdcm-auto
+    stop vendor.spartan-imsdcm-auto
     sleep 1
-    start vendor.rmx-imsdcm-auto
+    start vendor.spartan-imsdcm-auto
 done

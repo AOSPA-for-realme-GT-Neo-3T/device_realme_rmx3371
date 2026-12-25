@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-service vendor.rmx-netwatch /vendor/bin/init.spartan.netwatch.sh
+service vendor.spartan-netwatch /vendor/bin/init.spartan.netwatch.sh
     class late_start
     user root
     group root radio system
@@ -11,4 +11,4 @@ service vendor.rmx-netwatch /vendor/bin/init.spartan.netwatch.sh
     disabled
 
 on property:sys.boot_completed=1
-    start vendor.rmx-netwatch
+    start vendor.spartan-netwatch

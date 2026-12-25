@@ -213,5 +213,5 @@ our own HAL), fork it, or send it upstream.
 cd hardware/mainline/qcom                      # any forked path
 git fetch https://github.com/LineageOS/android_hardware_mainline_qcom lineage-24.0
 git merge FETCH_HEAD                           # our commits stay on top
-git push rmx HEAD:calcite
+git push spartan HEAD:calcite
 ```
