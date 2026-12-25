@@ -58,5 +58,7 @@ on property:sys.boot_completed=1
     # much, so every interrupt thread sent it to 3187 MHz and the memory to its top speed, even
     # on an idle screen. Qualcomm sets 0 on its own chips; 256 keeps them on the big cores.
     write /proc/sys/kernel/sched_util_clamp_min_rt_default 256
+    # Memory statistics every 10 s instead of every second, on every core
+    write /proc/sys/vm/stat_interval 10
     # App compilation: at most half of a core's capacity, so that updates do not heat the phone.
     write /dev/cpuctl/dex2oat/cpu.uclamp.max 50
