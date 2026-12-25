@@ -27,3 +27,8 @@ dalvik.vm.dex2oat-threads=6
 ro.surface_flinger.enable_frame_rate_override=true
 ro.surface_flinger.use_content_detection_for_refresh_rate=false
 ro.surface_flinger.game_default_frame_rate_override=120
+
+# Bluetooth: AOSPA offers LDAC and aptX HD (24 bit) only if the chip says that it supports them. There is no Qualcomm
+# service here that would ask it, so let the Bluetooth stack ask by itself. The chip is a QCA6391 ("hastings").
+ro.vendor.bluetooth.btconfigstore=false
+persist.vendor.qcom.bluetooth.soc=hastings

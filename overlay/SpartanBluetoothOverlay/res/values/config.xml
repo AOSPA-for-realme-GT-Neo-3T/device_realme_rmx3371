@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- aptX Adaptive exists only for encoding in the audio DSP; the software encoder is empty and headphones would stay silent -->
+    <integer name="a2dp_source_codec_priority_aptx_adaptive">-1</integer>
+</resources>
