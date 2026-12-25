@@ -1,0 +1,6 @@
+# RMX3371 product properties (they come after the ones of vendor and win)
+
+# Holding the power key on the charging screen restarts the phone. device/mainline/common sets 1: Android
+# then goes on without a restart, with ro.bootmode=charger, and its USB service (usbd) quits in that mode.
+# A PC would not see the phone until the next restart.
+ro.enable_boot_charger_mode=0

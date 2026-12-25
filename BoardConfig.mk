@@ -115,6 +115,7 @@ $(foreach p, ODM PRODUCT SYSTEM SYSTEM_EXT VENDOR, \
     $(eval TARGET_COPY_OUT_$(p) := $(call to-lower, $(p))))
 
 # Properties
+TARGET_PRODUCT_PROP += $(DEVICE_PATH)/properties/product.prop
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/properties/vendor.prop
 
 # Recovery
