@@ -8,8 +8,8 @@ Android) calcite.
 | What | Repository | Branch |
 |---|---|---|
 | Kernel source | github.com/bibindasb/kernal_sm8250_ack | `calcite` |
-| Device tree (this repo) | AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371 | `calcite` |
-| Vendor tree | AOSPA-for-realme-GT-Neo-3T/vendor_realme_rmx3371 | `calcite` |
+| Device tree (this repo) | AOSPA-for-realme-GT-Neo-3T/device_realme_spartan | `calcite` |
+| Vendor tree | AOSPA-for-realme-GT-Neo-3T/vendor_realme_spartan | `calcite` |
 | Forked upstream repos (our changes on top) | AOSPA-for-realme-GT-Neo-3T/<upstream name> | `calcite` |
 
 The kernel is prebuilt into `prebuilt/` of this tree, so the ROM build does not need the
@@ -57,7 +57,7 @@ The build stops with an error when one is missing.
 mkdir lineage && cd lineage
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
-M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/calcite/manifest
+M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_spartan/calcite/manifest
 curl -fL -o .repo/local_manifests/spartan.xml $M/spartan.xml
 repo sync -c -j8 --no-tags
 device/realme/spartan/tools/apply-patches.sh
@@ -75,7 +75,7 @@ per-SoC HALs, the other adds the LineageOS IMS stack and video service.
 mkdir aospa && cd aospa
 repo init -u https://github.com/AOSPA/manifest -b calcite --git-lfs
 mkdir -p .repo/local_manifests
-M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/calcite/manifest
+M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_spartan/calcite/manifest
 curl -fL -o .repo/local_manifests/spartan.xml $M/spartan.xml
 curl -fL -o .repo/local_manifests/spartan_aospa_remove.xml $M/aospa/spartan_aospa_remove.xml
 curl -fL -o .repo/local_manifests/spartan_lineage_hw.xml $M/aospa/spartan_lineage_hw.xml

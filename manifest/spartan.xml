@@ -15,8 +15,8 @@
   <remote name="cafebabe" fetch="https://github.com/me-cafebabe-aosp-mainline" revision="lineage-24.0" />
 
   <!-- spartan device and vendor trees -->
-  <project path="device/realme/spartan" name="device_realme_rmx3371" remote="spartan" revision="calcite" />
-  <project path="vendor/realme/spartan" name="vendor_realme_rmx3371" remote="spartan" revision="calcite" />
+  <project path="device/realme/spartan" name="device_realme_spartan" remote="spartan" revision="calcite" />
+  <project path="vendor/realme/spartan" name="vendor_realme_spartan" remote="spartan" revision="calcite" />
 
   <!-- LineageOS mainline device stack: forked (our changes on top) -->
   <project path="device/mainline/qcom-common" name="android_device_mainline_qcom-common" remote="spartan" revision="calcite" />
