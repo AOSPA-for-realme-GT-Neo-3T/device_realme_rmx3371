@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- What the screen has to give up when the phone is hot, like in the stock table
+     (sys_thermal_control_config.xml: brightness and refreshRate). The status comes from the thermal
+     HAL (thermal-rmx3371.json: moderate 50, severe 54, critical 57 degrees next to the SoC), which
+     follows the trips of the kernel with their hysteresis. Everything else about the display stays
+     in config.xml (overlay). Brightness is the value of the backlight: 0.85 is about 345 nits,
+     0.75 about 260, 0.6 about 160. The panel itself always scans at 120 Hz, 60 is how often
+     something new is drawn. -->
+<displayConfiguration>
+    <thermalThrottling>
+        <brightnessThrottlingMap>
+            <brightnessThrottlingPoint>
+                <thermalStatus>moderate</thermalStatus>
+                <brightness>0.85</brightness>
+            </brightnessThrottlingPoint>
+            <brightnessThrottlingPoint>
+                <thermalStatus>severe</thermalStatus>
+                <brightness>0.75</brightness>
+            </brightnessThrottlingPoint>
+            <brightnessThrottlingPoint>
+                <thermalStatus>critical</thermalStatus>
+                <brightness>0.6</brightness>
+            </brightnessThrottlingPoint>
+        </brightnessThrottlingMap>
+        <refreshRateThrottlingMap>
+            <refreshRateThrottlingPoint>
+                <thermalStatus>severe</thermalStatus>
+                <refreshRateRange>
+                    <minimum>0</minimum>
+                    <maximum>60</maximum>
+                </refreshRateRange>
+            </refreshRateThrottlingPoint>
+        </refreshRateThrottlingMap>
+    </thermalThrottling>
+</displayConfiguration>

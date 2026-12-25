@@ -172,6 +172,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_VENDOR_PROPERTIES += \
     vendor.thermal.config=thermal-rmx3371.json
 
+# Brightness and refresh rate of a hot phone
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/displayconfig/display_port_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/display_port_0.xml
+
 # Modem (external SDX55M on PCIe, flashless): MHI modules + boot script (modem/)
 PRODUCT_PACKAGES += \
     init.rmx3371.sdx55.sh \
