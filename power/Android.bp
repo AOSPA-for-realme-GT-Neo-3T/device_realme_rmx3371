@@ -1,5 +1,6 @@
 // AOSP's example Power HAL (hardware/interfaces/power/aidl/default) with
-// double tap to wake for the spartan touchscreen.
+// double tap to wake for the spartan touchscreen, and a minimum speed for whatever
+// is visible while Android says that the user does something (Booster).
 // SPDX-License-Identifier: Apache-2.0
 
 cc_binary {
@@ -19,6 +20,7 @@ cc_binary {
         "libutils",
     ],
     srcs: [
+        "Booster.cpp",
         "main.cpp",
         "Power.cpp",
         "PowerHintSession.cpp",

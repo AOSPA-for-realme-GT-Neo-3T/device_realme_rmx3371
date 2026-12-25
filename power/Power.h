@@ -19,6 +19,8 @@
 #include <aidl/android/hardware/power/BnPower.h>
 #include "aidl/android/hardware/power/SessionTag.h"
 
+#include "Booster.h"
+
 namespace aidl {
 namespace android {
 namespace hardware {
@@ -55,6 +57,7 @@ class Power : public BnPower {
 
   private:
     std::vector<std::shared_ptr<IPowerHintSession>> mPowerHintSessions;
+    Booster mBooster;
 };
 
 }  // namespace example

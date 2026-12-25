@@ -1,0 +1,3 @@
+# Minimum speed of the cgroups with the visible things
+allow hal_power_default cgroup:dir search;
+allow hal_power_default cgroup:file rw_file_perms;

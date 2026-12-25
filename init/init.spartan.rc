@@ -44,6 +44,13 @@ on post-fs-data
     mkdir /data/vendor/sdx55 0700 root root
     exec_background u:r:vendor_start_remoteproc:s0 root root -- /vendor/bin/sh /vendor/bin/init.spartan.sdx55.sh
 
+# The power service (user system) gives visible things a minimum speed during a touch or a start
+on boot
+    chown system system /dev/cpuctl/top-app/cpu.uclamp.min
+    chown system system /dev/cpuctl/foreground/cpu.uclamp.min
+    chmod 0664 /dev/cpuctl/top-app/cpu.uclamp.min
+    chmod 0664 /dev/cpuctl/foreground/cpu.uclamp.min
+
 # CPU sets (SM8250: CPUs 0-3 Cortex-A55, 4-6 Cortex-A77, 7 Cortex-A77 prime). Until boot
 # completes every set has all 8 CPUs; then the stock realme runtime values. camera-daemon
 # stays 0-7 (stock 0-3): this camera HAL does its ISP work on the CPU and GPU.

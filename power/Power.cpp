@@ -58,6 +58,8 @@ ScopedAStatus Power::setMode(Mode type, bool enabled) {
         !::android::base::WriteStringToFile(enabled ? "1" : "0", kDoubleTapNode)) {
         PLOG(ERROR) << "write " << kDoubleTapNode;
     }
+    if (type == Mode::LAUNCH) mBooster.launch(enabled);
+    if (type == Mode::INTERACTIVE) mBooster.screen(enabled);
     return ScopedAStatus::ok();
 }
 
@@ -70,6 +72,8 @@ ScopedAStatus Power::isModeSupported(Mode type, bool* _aidl_return) {
 ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
     LOG(VERBOSE) << "Power setBoost: " << static_cast<int32_t>(type)
                  << ", duration: " << durationMs;
+    if (type == Boost::INTERACTION) mBooster.interaction(std::chrono::milliseconds(durationMs));
+    if (type == Boost::DISPLAY_UPDATE_IMMINENT) mBooster.frameAfterPause();
     return ScopedAStatus::ok();
 }
 
