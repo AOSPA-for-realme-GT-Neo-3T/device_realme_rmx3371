@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Fri, 25 Dec 2026 05:42:58 +0000
+Subject: [PATCH] SystemUI: udfps: Don't remove a dim layer that was never
+ added
+
+UdfpsController keeps the overlay object even when it skips showing it, because
+fingerprint detection isn't running on the keyguard any more. That happens when
+the phone is unlocked with the password, or goes to sleep right after waking up.
+Hiding it later removed the dim layer without a check:
+
+  IllegalArgumentException: View=android.view.View{...} not attached to window manager
+    at android.view.WindowManagerGlobal.removeView
+    at com.android.systemui.biometrics.UdfpsController.hideUdfpsOverlay
+
+and SystemUI crashed. Leave the layer alone when it isn't there, like
+UdfpsControllerOverlay.hide() does with the touch view.
+
+Change-Id: I4edaa62e7665aaaf529d06f5233525e10d1f8d5c
+---
+ .../src/com/android/systemui/biometrics/UdfpsHelper.kt         | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsHelper.kt b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsHelper.kt
+index af069676c..03fad77b4 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsHelper.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsHelper.kt
+@@ -174,6 +174,9 @@ class UdfpsHelper(
+     }
+ 
+     fun removeDimLayer() {
++        // The overlay can be hidden without ever having been shown: UdfpsController skips
++        // showing it when fingerprint detection isn't running on the keyguard any more.
++        if (view.parent == null) return
+         windowManager.removeView(view)
+         displayManager.unregisterDisplayListener(displayListener)
+     }
