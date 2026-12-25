@@ -27,11 +27,12 @@ TARGET_KERNEL_MIXED_MODE := false
 SPARTAN_UNPATCHED := $(shell grep -l -e 'ALOGF..context of' -e primary_smart_plane_id \
     packages/modules/Connectivity/service/jni/com_android_server_connectivity_ClatCoordinator.cpp \
     bootable/recovery/minui/graphics_drm.cpp) \
-    $(shell grep -L -e AidlBufferPoolData -e reuseVideoFrame -e dropReference -e no_buffers -e 'BT[.]601' \
+    $(shell grep -L -e AidlBufferPoolData -e reuseVideoFrame -e dropReference -e no_buffers -e 'BT[.]601' -e 'Layers without a buffer' \
     external/v4l2_codec2/components/VideoFramePool.cpp external/v4l2_codec2/v4l2/V4L2Decoder.cpp \
     external/v4l2_codec2/components/DecodeComponent.cpp \
     external/v4l2_codec2/v4l2/V4L2DevicePoller.cpp \
-    external/drm_hwcomposer-upstream/hwc3/ComposerClientUtils.cpp)
+    external/drm_hwcomposer-upstream/hwc3/ComposerClientUtils.cpp \
+    external/drm_hwcomposer-upstream/compositor/CompositionPlanner.h)
 ifneq ($(strip $(SPARTAN_UNPATCHED)),)
 $(error Not patched: $(SPARTAN_UNPATCHED). Run $(DEVICE_PATH)/tools/apply-patches.sh)
 endif

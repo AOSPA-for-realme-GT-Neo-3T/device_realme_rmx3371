@@ -1,0 +1,81 @@
+From 106090184296b641334949f6c89ed04a3bbeec87 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Fri, 25 Dec 2026 14:03:10 +0000
+Subject: [PATCH] drm_hwcomposer-upstream: Ignore layers without a buffer in
+ the colorspace check
+
+Without a color pipeline per plane, a frame whose layers have different
+colorspaces is composed by the GPU. Shadows and solid colors have no
+buffer, so their colorspace is never filled in and stays kDefault. That
+counted as different from BT.709, and every screen with a window shadow
+went through the GPU, for example the home screen under a small video
+window.
+
+Such layers never get a plane. The GPU draws them in the colorspace of
+the client target, so they can't be a reason to flatten everything.
+
+Test: picture-in-picture over the home screen, no flattened frames
+---
+ compositor/CompositionPlanner.h | 32 ++++++++++++++++++++------------
+ 1 file changed, 20 insertions(+), 12 deletions(-)
+
+diff --git a/compositor/CompositionPlanner.h b/compositor/CompositionPlanner.h
+index 8a07451..2854d42 100644
+--- a/compositor/CompositionPlanner.h
++++ b/compositor/CompositionPlanner.h
+@@ -23,6 +23,8 @@
+ #include <type_traits>
+ #include <vector>
+ 
++#include "compositor/DisplayInfo.h"
++
+ namespace android::drm_hwcomposer {
+ 
+ enum class CompositionType;
+@@ -103,25 +105,31 @@ class CompositionPlanner {
+       const std::vector<const HwcLayer*>& layers, FlattenReason flatten_reason);
+ 
+   // Returns whether any two layers in |layers| have different colorspaces.
++  // Layers without a buffer (shadows, solid colors) never get a plane and have
++  // no colorspace here, the GPU draws them in the one of the client target.
+   template <typename Container>
+   static bool LayersUseDifferentColorspaces(const Container& layers) {
+-    if (layers.empty()) {
+-      return false;
+-    }
+-
+-    auto get_colorspace = [](const auto& item) {
++    auto get_layer = [](const auto& item) {
+       if constexpr (std::is_pointer_v<std::decay_t<decltype(item)>>) {
+-        return item->GetLayerData().colorspace;
++        return item;
+       } else {
+-        return item.layer->GetLayerData().colorspace;
++        return item.layer;
+       }
+     };
+ 
+-    const auto colorspace = get_colorspace(layers.front());
+-    return std::any_of(layers.begin() + 1, layers.end(),
+-                       [&](const auto& item) {
+-                         return get_colorspace(item) != colorspace;
+-                       });
++    std::optional<HwcColorspace> colorspace;
++    for (const auto& item : layers) {
++      const auto* layer = get_layer(item);
++      if (!layer->IsLayerUsableAsDevice()) {
++        continue;
++      }
++      const auto layer_colorspace = layer->GetLayerData().colorspace;
++      if (colorspace && *colorspace != layer_colorspace) {
++        return true;
++      }
++      colorspace = layer_colorspace;
++    }
++    return false;
+   }
+ };
+ 
+-- 
+2.53.0
+
