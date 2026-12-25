@@ -202,9 +202,10 @@ static void monitor_access(time_t now){
             publish_state("ims_unknown");
         }else{
             publish_state(access_label(monitor.result));
-            monitor.expires=now+35;
+            monitor.expires=now+150;
         }
-        monitor.next=now+15;
+        // Once calls work, a look now and then is enough
+        monitor.next=now+(monitor.result==IMS_VOICE?60:15);
     }
     if(!monitor.running && now>=monitor.next){
         atomic_store(&monitor.completed,false);
@@ -262,7 +263,8 @@ static int serve(void){
         }
         struct pollfd f[]={{.fd=server,.events=POLLIN},{.fd=done,.events=POLLIN},
                            {.fd=android_mode?-1:STDIN_FILENO,.events=POLLIN}};
-        int n=poll(f,3,auto_mode?250:1000);
+        // Every question wakes the modem, and every round the processor
+        int n=poll(f,3,auto_mode?2000:1000);
         if(n<0 && errno==EINTR)continue;
         if(n<0 || ((f[0].revents|f[1].revents)&(POLLERR|POLLHUP|POLLNVAL)))break;
         if(f[2].revents&(POLLERR|POLLHUP|POLLNVAL))break;
@@ -277,7 +279,7 @@ static int serve(void){
         if(engine.state==CANCELLING)session_cancel(session);
         if(f[1].revents&POLLIN)finish_job();
         if(!task.running && clock_seconds()>=next){
-            next=clock_seconds()+15;
+            next=clock_seconds()+(engine.state==READY?60:15);
             if(engine.state==READY && !session_live(session)){
                 puts("IMS link or home SIM changed");break;
             }
