@@ -12,6 +12,10 @@
          UDFPS overlay is shown. -->
     <bool name="config_udfpsFrameworkDimming">true</bool>
 
+    <!-- AOSPA (patched): the light and the dim layer are one frame, only while the finger is down,
+         and the kernel switches HBM with it. Used instead of the framework dimming. -->
+    <bool name="config_udfpsFrameLight">true</bool>
+
     <!-- Tell the user when the phone gets too hot. -->
     <integer name="config_showTemperatureWarning">1</integer>
 

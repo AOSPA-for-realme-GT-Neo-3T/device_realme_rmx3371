@@ -1,0 +1,190 @@
+From 60f96604ee14361998f2e4f2bb76c0a410a7b303 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Fri, 25 Dec 2026 07:36:49 +0000
+Subject: [PATCH 2/2] drm_hwcomposer-upstream: Switch the panel's HBM with the
+ fingerprint light
+
+SystemUI shows a dim layer together with the light for an optical
+fingerprint sensor, on panels whose high brightness mode lights the whole
+screen. The mode has to change with exactly that frame, or the screen
+flashes.
+
+Recognise the dim layer by its colour and set the CRTC property
+"panel_hbm" with the frame. Nothing changes without the property.
+---
+ drm/AtomicStateManager.h      |  1 +
+ drm/DrmAtomicStateManager.cpp |  8 ++++++++
+ drm/DrmCrtc.cpp               |  5 +++++
+ drm/DrmCrtc.h                 |  5 +++++
+ hwc/HwcDisplay.cpp            |  4 ++++
+ hwc/HwcLayer.cpp              |  3 +++
+ hwc/HwcLayer.h                |  7 +++++++
+ hwc3/ComposerClientUtils.cpp  | 14 ++++++++++++++
+ 8 files changed, 47 insertions(+)
+
+diff --git a/drm/AtomicStateManager.h b/drm/AtomicStateManager.h
+index fb8aa5c..d192bda 100644
+--- a/drm/AtomicStateManager.h
++++ b/drm/AtomicStateManager.h
+@@ -60,6 +60,7 @@ struct AtomicCommitArgs {
+   std::optional<int32_t> min_bpc;
+   std::optional<float> brightness;
+   std::optional<float> hdr_headroom;
++  std::optional<bool> panel_hbm;
+ 
+   std::shared_ptr<IDrmFbIdHandle> writeback_fb;
+   SharedFd writeback_release_fence;
+diff --git a/drm/DrmAtomicStateManager.cpp b/drm/DrmAtomicStateManager.cpp
+index c229d5f..d53fdef 100644
+--- a/drm/DrmAtomicStateManager.cpp
++++ b/drm/DrmAtomicStateManager.cpp
+@@ -549,6 +549,14 @@ std::unique_ptr<AtomicRequest> DrmAtomicStateManager::GetAtomicModeReqForArgs(
+     return nullptr;
+   }
+ 
++  if (args.panel_hbm && pipe_->crtc->Get()->GetPanelHbmProperty() &&
++      !pipe_->crtc->Get()
++           ->GetPanelHbmProperty()
++           .AtomicSet(*atomic_request->property_set, *args.panel_hbm ? 1 : 0)) {
++    ALOGE("Failed to set the panel's high brightness mode");
++    return nullptr;
++  }
++
+   if (!SetCtmIfNeeded(args, *atomic_request)) {
+     ALOGE("Failed to set CTM blob");
+     return nullptr;
+diff --git a/drm/DrmCrtc.cpp b/drm/DrmCrtc.cpp
+index 508d56b..714f76f 100644
+--- a/drm/DrmCrtc.cpp
++++ b/drm/DrmCrtc.cpp
+@@ -91,6 +91,11 @@ auto DrmCrtc::CreateInstance(DrmDevice &dev, uint32_t crtc_id, uint32_t index)
+     ALOGV("Missing optional GAMMA_LUT_SIZE property");
+   }
+ 
++  ret = GetCrtcProperty(dev, *c, "panel_hbm", &c->panel_hbm_property_);
++  if (ret != 0) {
++    ALOGV("Missing optional panel_hbm property");
++  }
++
+   return c;
+ }
+ 
+diff --git a/drm/DrmCrtc.h b/drm/DrmCrtc.h
+index 0cede22..a14163e 100644
+--- a/drm/DrmCrtc.h
++++ b/drm/DrmCrtc.h
+@@ -79,6 +79,10 @@ class DrmCrtc : public PipelineBindable<DrmCrtc> {
+     return gamma_lut_property_;
+   }
+ 
++  auto &GetPanelHbmProperty() const {
++    return panel_hbm_property_;
++  }
++
+   auto &GetGammaLutSizeProperty() const {
+     return gamma_lut_size_property_;
+   }
+@@ -96,6 +100,7 @@ class DrmCrtc : public PipelineBindable<DrmCrtc> {
+   DrmProperty degamma_lut_size_property_;
+   DrmProperty gamma_lut_property_;
+   DrmProperty gamma_lut_size_property_;
++  DrmProperty panel_hbm_property_;
+ 
+   DrmProperty active_property_;
+   DrmProperty mode_property_;
+diff --git a/hwc/HwcDisplay.cpp b/hwc/HwcDisplay.cpp
+index 75bc373..0ae8bf7 100644
+--- a/hwc/HwcDisplay.cpp
++++ b/hwc/HwcDisplay.cpp
+@@ -1383,6 +1383,10 @@ std::optional<AtomicCommitArgs> HwcDisplay::CreateFrameUpdateCommit(
+   a_args.hdr_metadata = hdr_metadata_;
+   a_args.min_bpc = min_bpc_;
+   a_args.hdr_headroom = hdr_headroom_;
++  a_args.panel_hbm = std::any_of(layers_.begin(), layers_.end(),
++                                 [](const auto &layer) {
++                                   return layer.second.IsFingerprintDim();
++                                 });
+ 
+   if (staged_mode_config_id_ &&
+       staged_mode_change_time_ <= ResourceManager::GetTimeMonotonicNs()) {
+diff --git a/hwc/HwcLayer.cpp b/hwc/HwcLayer.cpp
+index 459b0af..4c02dea 100644
+--- a/hwc/HwcLayer.cpp
++++ b/hwc/HwcLayer.cpp
+@@ -81,6 +81,9 @@ void HwcLayer::SetLayerProperties(const LayerProperties& layer_properties) {
+   if (layer_properties.brightness) {
+     brightness_ = layer_properties.brightness;
+   }
++  if (layer_properties.fingerprint_dim) {
++    fingerprint_dim_ = *layer_properties.fingerprint_dim;
++  }
+ 
+   if (has_buffer_set_) {
+     PopulateLayerData();
+diff --git a/hwc/HwcLayer.h b/hwc/HwcLayer.h
+index 95e7b6d..df7bbc5 100644
+--- a/hwc/HwcLayer.h
++++ b/hwc/HwcLayer.h
+@@ -58,6 +58,7 @@ class HwcLayer {
+     std::optional<uint32_t> z_order;
+     std::optional<DamageInfo> damage;
+     std::optional<float> brightness;
++    std::optional<bool> fingerprint_dim;
+   };
+ 
+   explicit HwcLayer(ICompositorDisplay *parent_display);
+@@ -92,6 +93,11 @@ class HwcLayer {
+     prior_buffer_scanout_flag_ = state;
+   }
+ 
++  // The dim layer that belongs to the light for a fingerprint sensor
++  bool IsFingerprintDim() const {
++    return fingerprint_dim_;
++  }
++
+   uint32_t GetZOrder() const {
+     return z_order_;
+   }
+@@ -142,6 +148,7 @@ class HwcLayer {
+   std::optional<float> brightness_{};
+ 
+   bool prior_buffer_scanout_flag_{};
++  bool fingerprint_dim_ = false;
+ 
+   ICompositorDisplay *const parent_;
+ 
+diff --git a/hwc3/ComposerClientUtils.cpp b/hwc3/ComposerClientUtils.cpp
+index 059e70e..5cb4c7b 100644
+--- a/hwc3/ComposerClientUtils.cpp
++++ b/hwc3/ComposerClientUtils.cpp
+@@ -279,6 +279,16 @@ hwc3::Error ValidateColorTransformMatrix(
+   return hwc3::Error::kNone;
+ }
+ 
++// SystemUI's dim layer around an under-display fingerprint sensor. Layer names
++// don't reach the composer, so the layer has a colour that nothing else uses.
++bool IsFingerprintDimColor(
++    const ::aidl::android::hardware::graphics::composer3::Color& color) {
++  constexpr float kTolerance = 0.25F / 255.F;
++  return std::abs(color.r - 1.F / 255.F) < kTolerance &&
++         std::abs(color.g) < kTolerance &&
++         std::abs(color.b - 2.F / 255.F) < kTolerance;
++}
++
+ bool ValidateLayerBrightness(const std::optional<LayerBrightness>& brightness) {
+   if (!brightness) {
+     return true;
+@@ -516,6 +526,10 @@ void DispatchLayerCommand(DrmHwc& hwc, int64_t display_handle,
+                                     command.brightness->brightness)
+                               : std::nullopt;
+ 
++  if (command.color) {
++    properties.fingerprint_dim = IsFingerprintDimColor(*command.color);
++  }
++
+   layer->SetLayerProperties(properties);
+ 
+   // Some unsupported functionality returns kUnsupported, and others
+-- 
+2.53.0
+

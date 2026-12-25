@@ -24,6 +24,11 @@ $(call inherit-product, vendor/aospa/target/product/aospa-target.mk)
 PRODUCT_PACKAGES += \
     com.android.hardware.biometrics.face.virtual
 
+# SystemUI is patched to show the light for the fingerprint sensor together with a dim layer, and
+# the kernel switches the panel's high brightness mode with that frame.
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.vendor.spartan.frame_light=true
+
 PRODUCT_NAME := aospa_spartan
 PRODUCT_DEVICE := spartan
 PRODUCT_BRAND := realme

@@ -282,4 +282,11 @@
 
     <!-- Always-on display: about 20 nits -->
     <item name="config_screenBrightnessDozeFloat" format="float" type="dimen">0.0157</item>
+
+    <!-- The range of the brightness, in the values of screenBrightnessMap (displayconfig). The
+         integers that Android uses otherwise start at 26 nits here, and -2 (not set) made the dim
+         layer around the fingerprint transparent. -->
+    <item name="config_screenBrightnessSettingMinimumFloat" format="float" type="dimen">0.00033</item>
+    <item name="config_screenBrightnessSettingMaximumFloat" format="float" type="dimen">1.0</item>
+    <item name="config_screenBrightnessSettingDefaultFloat" format="float" type="dimen">0.18</item>
 </resources>

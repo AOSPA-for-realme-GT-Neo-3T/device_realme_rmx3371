@@ -1,0 +1,309 @@
+From 778098b0d5f382fc8355c24fd535545657002210 Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Fri, 25 Dec 2026 07:34:26 +0000
+Subject: [PATCH 3/3] SystemUI: udfps: Show light and dim layer in one frame
+
+On panels whose high brightness mode lights the whole screen, a dim layer
+has to bring everything around the sensor back to its brightness. The
+framework dimming can't do that for a press: its layer is meant to be
+there all the time while the sensor listens, it is a window of its own,
+and it stays transparent when the brightness range is not set as floats.
+So the whole screen flashed.
+
+Prepare a dim layer and a small buffer with the light once, and show both
+with a single transaction when the finger comes down. The sensor is told
+that the light is ready when that frame is on the panel, not before the
+light is even drawn.
+
+The dim layer has a colour of its own, by which the display service can
+recognise the frame and switch the panel's mode together with it.
+
+Off by default, see config_udfpsFrameLight.
+
+Change-Id: Ic08dfaff2b46521f7019d7d23b5f14e07f163934
+---
+ packages/SystemUI/res/values/aospa_config.xml |   5 +
+ .../biometrics/UdfpsControllerOverlay.kt      |   2 +
+ .../systemui/biometrics/UdfpsFrameLight.kt    | 179 ++++++++++++++++++
+ .../biometrics/ui/view/UdfpsTouchOverlay.kt   |  25 +++
+ 4 files changed, 211 insertions(+)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFrameLight.kt
+
+diff --git a/packages/SystemUI/res/values/aospa_config.xml b/packages/SystemUI/res/values/aospa_config.xml
+index e0bb99595..2751cef1c 100644
+--- a/packages/SystemUI/res/values/aospa_config.xml
++++ b/packages/SystemUI/res/values/aospa_config.xml
+@@ -11,6 +11,11 @@
+     <!-- Whether to enable framework dimming for UDFPS -->
+     <bool name="config_udfpsFrameworkDimming">false</bool>
+ 
++    <!-- Whether the light for an optical UDFPS and the dim layer around it are shown with one
++         transaction, only while the finger is down, and with config_udfpsDimmingBrightnessAlphaArray.
++         For panels that light the whole screen. Replaces config_udfpsFrameworkDimming. -->
++    <bool name="config_udfpsFrameLight">false</bool>
++
+     <!-- Brightness-to-alpha lookup table (LUT) for UDFPS framework dimming.
+          Each entry is in the format <brightness>,<alpha> where:
+            - brightness = panel backlight level
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsControllerOverlay.kt b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsControllerOverlay.kt
+index 9eef4e5e9..c1f7e5e62 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsControllerOverlay.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsControllerOverlay.kt
+@@ -143,6 +143,8 @@ constructor(
+ 
+     private val useFrameworkDimming = context.resources.getBoolean(
+         com.android.systemui.res.R.bool.config_udfpsFrameworkDimming
++    ) && !context.resources.getBoolean(
++        com.android.systemui.res.R.bool.config_udfpsFrameLight
+     )
+ 
+     private val udfpsHelper: UdfpsHelper? = if (useFrameworkDimming) {
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFrameLight.kt b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFrameLight.kt
+new file mode 100644
+index 000000000..b2b8525a0
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFrameLight.kt
+@@ -0,0 +1,179 @@
++/*
++ * Copyright (C) 2026 bibindasb
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.biometrics
++
++import android.annotation.UiThread
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.graphics.Rect
++import android.graphics.RectF
++import android.hardware.DataSpace
++import android.hardware.HardwareBuffer
++import android.util.Log
++import android.view.SurfaceControl
++import android.view.View
++import com.android.systemui.res.R
++import java.time.Duration
++
++private const val TAG = "UdfpsFrameLight"
++
++/**
++ * Light for an optical under-display fingerprint sensor on panels whose high brightness mode (HBM)
++ * lights the whole screen.
++ *
++ * A black layer brings the rest of the screen back to the brightness it had, and the spot over the
++ * sensor is drawn on top of it. Both are prepared in advance and shown with one transaction, so
++ * they are always part of the same frame. The colour of the dim layer tells the display service
++ * that this frame wants HBM, see [DIM_COLOR].
++ */
++@UiThread
++class UdfpsFrameLight(private val view: View) {
++    private var dimLayer: SurfaceControl? = null
++    private var spotLayer: SurfaceControl? = null
++    private var spotBuffer: HardwareBuffer? = null
++    private val spotBounds = Rect()
++    private var generation = 0
++
++    /** Brightness of the display (0 to 1) and opacity of the dim layer that belongs to it. */
++    private val alphaTable: List<Pair<Float, Float>> =
++        view.resources
++            .getStringArray(R.array.config_udfpsDimmingBrightnessAlphaArray)
++            .map { entry -> entry.split(",").map { it.trim().toFloat() } }
++            .let { rows ->
++                val scale = rows.maxOf { it[0] }
++                rows.map { it[0] / scale to it[1] / 255f }.sortedBy { it.first }
++            }
++
++    private fun alphaFor(brightness: Float): Float {
++        val upper = alphaTable.indexOfFirst { it.first >= brightness }
++        if (upper < 0) return alphaTable.last().second
++        if (upper == 0) return alphaTable.first().second
++        val (b0, a0) = alphaTable[upper - 1]
++        val (b1, a1) = alphaTable[upper]
++        return a0 + (a1 - a0) * (brightness - b0) / (b1 - b0)
++    }
++
++    /** Creates the layers, hidden, as soon as the window has a surface. */
++    fun prepare(bounds: Rect): Boolean {
++        val root = view.rootSurfaceControl ?: return false
++        if (bounds.isEmpty) return false
++        if (dimLayer == null) {
++            val dim =
++                SurfaceControl.Builder()
++                    .setName("Dim Layer for UDFPS")
++                    .setColorLayer()
++                    .setHidden(true)
++                    .setCallsite(TAG)
++                    .build()
++            val spot =
++                SurfaceControl.Builder()
++                    .setName("Light for UDFPS")
++                    .setBLASTLayer()
++                    .setHidden(true)
++                    .setCallsite(TAG)
++                    .build()
++            val t = root.buildReparentTransaction(dim)
++            val t2 = root.buildReparentTransaction(spot)
++            if (t == null || t2 == null) {
++                dim.release()
++                spot.release()
++                return false
++            }
++            t.merge(t2)
++            t.setColor(dim, DIM_COLOR)
++                .setLayer(dim, Int.MAX_VALUE - 1)
++                .setLayer(spot, Int.MAX_VALUE)
++                .setSkipScreenshot(dim, true)
++                .setSkipScreenshot(spot, true)
++                .apply()
++            dimLayer = dim
++            spotLayer = spot
++        }
++        if (spotBuffer == null || spotBounds != bounds) {
++            spotBounds.set(bounds)
++            drawSpot()
++        }
++        return true
++    }
++
++    private fun drawSpot() {
++        val bitmap =
++            Bitmap.createBitmap(spotBounds.width(), spotBounds.height(), Bitmap.Config.ARGB_8888)
++        val canvas = Canvas(bitmap)
++        view.context.getDrawable(R.drawable.udfps_icon_pressed)?.let {
++            it.setBounds(0, 0, bitmap.width, bitmap.height)
++            it.draw(canvas)
++        }
++        val paint =
++            Paint(Paint.ANTI_ALIAS_FLAG).apply {
++                color = view.context.getColor(R.color.config_udfpsColor)
++            }
++        canvas.drawOval(RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()), paint)
++        val buffer = bitmap.copy(Bitmap.Config.HARDWARE, false).hardwareBuffer
++        bitmap.recycle()
++        SurfaceControl.Transaction().use { t ->
++            t.setBuffer(spotLayer!!, buffer)
++                .setDataSpace(spotLayer!!, DataSpace.DATASPACE_SRGB)
++                .setPosition(spotLayer!!, spotBounds.left.toFloat(), spotBounds.top.toFloat())
++                .apply()
++        }
++        spotBuffer?.close()
++        spotBuffer = buffer
++    }
++
++    /** Shows the light. [onShown] runs once the frame with it is on the panel. */
++    fun show(bounds: Rect, onShown: Runnable) {
++        if (!prepare(bounds)) {
++            Log.e(TAG, "show | no surface yet")
++            onShown.run()
++            return
++        }
++        // The brightness in use, also while dozing or while the phone is hot, not the setting.
++        val brightness = view.display?.brightnessInfo?.adjustedBrightness ?: 1f
++        val alpha = alphaFor(if (brightness.isNaN()) 1f else brightness.coerceIn(0f, 1f))
++        Log.i(TAG, "show | brightness=$brightness alpha=$alpha")
++        val shown = ++generation
++        SurfaceControl.Transaction().use { t ->
++            t.setAlpha(dimLayer!!, alpha)
++                .show(dimLayer!!)
++                .show(spotLayer!!)
++                .addTransactionCompletedListener({ it.run() }) { stats ->
++                    // Presented, or about to be: wait for the scan-out itself.
++                    stats.presentFence.use { it.await(Duration.ofMillis(MAX_FENCE_WAIT_MS)) }
++                    view.post { if (shown == generation) onShown.run() }
++                }
++                .apply()
++        }
++    }
++
++    fun hide() {
++        generation++
++        val dim = dimLayer ?: return
++        SurfaceControl.Transaction().use { it.hide(dim).hide(spotLayer!!).apply() }
++    }
++
++    fun release() {
++        generation++
++        dimLayer?.let { dim ->
++            SurfaceControl.Transaction().use { it.remove(dim).remove(spotLayer!!).apply() }
++        }
++        dimLayer = null
++        spotLayer = null
++        spotBuffer?.close()
++        spotBuffer = null
++    }
++
++    companion object {
++        /**
++         * Practically black. The display service recognises a frame that needs HBM by this exact
++         * colour, because layer names don't reach it.
++         */
++        private val DIM_COLOR = floatArrayOf(1f / 255f, 0f, 2f / 255f)
++        private const val MAX_FENCE_WAIT_MS = 50L
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt b/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
+index a7c9ffdec..e44f157ca 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
+@@ -22,6 +22,7 @@ import android.util.AttributeSet
+ import android.view.Surface
+ import android.widget.FrameLayout
+ import com.android.systemui.biometrics.UdfpsDisplayModeProvider
++import com.android.systemui.biometrics.UdfpsFrameLight
+ import com.android.systemui.biometrics.UdfpsSurfaceView
+ import com.android.systemui.res.R
+ 
+@@ -33,6 +34,10 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
+     private var ghbmView: UdfpsSurfaceView? = null
+     private var udfpsDisplayMode: UdfpsDisplayModeProvider? = null
+ 
++    // Replaces the illumination view and the framework dimming
++    private val frameLight =
++        if (resources.getBoolean(R.bool.config_udfpsFrameLight)) UdfpsFrameLight(this) else null
++
+     // sensorRect may be bigger than the sensor. True sensor dimensions are defined in
+     // overlayParams.sensorBounds
+     var sensorRect = Rect()
+@@ -51,6 +56,10 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
+ 
+     fun configureDisplay(onDisplayConfigured: Runnable) {
+         isDisplayConfigured = true
++        if (frameLight != null) {
++            udfpsDisplayMode?.enable { frameLight.show(sensorRect, onDisplayConfigured) }
++            return
++        }
+         val gView = ghbmView
+         if (gView != null) {
+             gView.setGhbmIlluminationListener(this::doIlluminate)
+@@ -70,10 +79,26 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
+ 
+     fun unconfigureDisplay() {
+         isDisplayConfigured = false
++        if (frameLight != null) {
++            frameLight.hide()
++            udfpsDisplayMode?.disable(null /* onDisabled */)
++            return
++        }
+         ghbmView?.let { view ->
+             view.setGhbmIlluminationListener(null)
+             view.visibility = INVISIBLE
+         }
+         udfpsDisplayMode?.disable(null /* onDisabled */)
+     }
++
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        // The window has no surface before its first frame
++        frameLight?.let { post { if (isAttachedToWindow) it.prepare(sensorRect) } }
++    }
++
++    override fun onDetachedFromWindow() {
++        frameLight?.release()
++        super.onDetachedFromWindow()
++    }
+ }
+-- 
+2.53.0
+

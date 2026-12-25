@@ -2,3 +2,4 @@ vendor.spartan.mcfg.ready u:object_r:vendor_spartan_mcfg_prop:s0 exact bool
 vendor.spartan.ims.state u:object_r:vendor_spartan_ims_state_prop:s0 exact string
 vendor.spartan.ims.stop u:object_r:vendor_spartan_ims_state_prop:s0 exact bool
 vendor.spartan.vowifi.hold u:object_r:vendor_spartan_ims_state_prop:s0 exact string
+ro.vendor.spartan.frame_light u:object_r:vendor_spartan_light_prop:s0 exact bool

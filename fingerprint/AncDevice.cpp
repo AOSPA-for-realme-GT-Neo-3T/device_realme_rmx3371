@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <android-base/properties.h>
 #include <log/log.h>
 
 namespace aidl::android::hardware::biometrics::fingerprint {
@@ -62,6 +63,16 @@ fingerprint_notify_t sNotify;
 std::atomic<int> sOp{OP_NONE};
 std::mutex sPointerLock;
 bool sPointerDown;
+
+/*
+ * SystemUI shows the light and a dim layer in one frame, and the kernel turns HBM on and off with
+ * that frame. Without it (LineageOS) HBM is switched here.
+ */
+bool hbmFollowsFrame() {
+    static const bool follows =
+            ::android::base::GetBoolProperty("ro.vendor.spartan.frame_light", false);
+    return follows;
+}
 
 void writeFile(const char* path, const std::string& value) {
     int fd = open(path, O_WRONLY | O_CLOEXEC);
@@ -346,7 +357,7 @@ fingerprint_device_t* AncDeviceOpen(fingerprint_notify_t notify) {
 void AncDevicePointerDown(int x, int y) {
     std::lock_guard<std::mutex> lock(sPointerLock);
     netlinkEvent("touch_down " + std::to_string(x) + " " + std::to_string(y));
-    writeFile(kHbm, "1");
+    if (!hbmFollowsFrame()) writeFile(kHbm, "1");
     sPointerDown = true;
 }
 
@@ -354,7 +365,7 @@ void AncDevicePointerUp() {
     std::lock_guard<std::mutex> lock(sPointerLock);
     if (!sPointerDown) return;
     netlinkEvent("touch_up 540 2192");
-    writeFile(kHbm, "0");
+    if (!hbmFollowsFrame()) writeFile(kHbm, "0");
     sPointerDown = false;
 }
 

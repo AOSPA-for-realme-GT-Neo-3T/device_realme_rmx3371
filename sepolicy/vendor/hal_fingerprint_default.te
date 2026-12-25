@@ -1,0 +1,3 @@
+# Whether the light is switched together with the frame
+vendor_internal_prop(vendor_spartan_light_prop)
+get_prop(hal_fingerprint_default, vendor_spartan_light_prop)
