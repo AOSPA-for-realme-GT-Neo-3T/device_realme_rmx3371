@@ -15,7 +15,7 @@
 
 #include <android-base/logging.h>
 
-namespace rmx3371 {
+namespace spartan {
 
 namespace {
 
@@ -491,4 +491,4 @@ ScopedAStatus Gnss::getExtensionMeasurementCorrections(
     return unsupported();
 }
 
-}  // namespace rmx3371
+}  // namespace spartan

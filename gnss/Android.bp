@@ -5,11 +5,11 @@
 
 // GPS through the location service of the modem (QMI over QRTR), without closed parts
 cc_binary {
-    name: "android.hardware.gnss-service.rmx3371",
+    name: "android.hardware.gnss-service.spartan",
     vendor: true,
     relative_install_path: "hw",
-    init_rc: ["android.hardware.gnss-service.rmx3371.rc"],
-    vintf_fragments: ["android.hardware.gnss-service.rmx3371.xml"],
+    init_rc: ["android.hardware.gnss-service.spartan.rc"],
+    vintf_fragments: ["android.hardware.gnss-service.spartan.xml"],
     srcs: [
         "Gnss.cpp",
         "LocService.cpp",

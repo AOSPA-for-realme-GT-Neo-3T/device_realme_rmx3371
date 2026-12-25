@@ -11,7 +11,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace rmx3371 {
+namespace spartan {
 
 /*
  * A message of a QMI service as it travels over QRTR: kind (1 byte), transaction, message id and
@@ -114,4 +114,4 @@ class QmiMessage {
     std::vector<Field> mFields;
 };
 
-}  // namespace rmx3371
+}  // namespace spartan

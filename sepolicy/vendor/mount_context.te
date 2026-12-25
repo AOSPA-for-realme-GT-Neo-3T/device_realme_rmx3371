@@ -1,4 +1,4 @@
-# fstab.rmx3371 mounts two partitions with a context= option (by init, mount_all):
+# fstab.spartan mounts two partitions with a context= option (by init, mount_all):
 #   /vendor/dsp          ext4  context=u:object_r:adsprpcd_file:s0
 #   /vendor/firmware_mnt vfat  context=u:object_r:vendor_firmware_file:s0
 # selinux_set_mnt_opts() for context= checks filesystem relabelfrom/relabelto (init on

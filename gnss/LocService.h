@@ -21,7 +21,7 @@
 
 #include "QmiMessage.h"
 
-namespace rmx3371 {
+namespace spartan {
 
 /*
  * The location service of the modem (QMI service 16, "LOC") over QRTR.
@@ -130,4 +130,4 @@ class LocService {
     std::optional<Upload> mUpload;
 };
 
-}  // namespace rmx3371
+}  // namespace spartan

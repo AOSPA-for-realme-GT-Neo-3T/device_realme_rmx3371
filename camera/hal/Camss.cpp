@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#define LOG_TAG "RmxCamss"
+#define LOG_TAG "SpartanCamss"
 #include "Camss.h"
 #include "GpuIsp.h"
 #include <linux/dma-buf.h>

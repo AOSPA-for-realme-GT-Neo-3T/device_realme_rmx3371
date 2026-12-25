@@ -1,4 +1,4 @@
-service vendor.fingerprint-default /vendor/bin/hw/android.hardware.biometrics.fingerprint-service.rmx3371
+service vendor.fingerprint-default /vendor/bin/hw/android.hardware.biometrics.fingerprint-service.spartan
     # Started late: the library and the TA need /data mounted.
     class late_start
     user system

@@ -18,7 +18,7 @@
 
 #include <android-base/logging.h>
 
-namespace rmx3371 {
+namespace spartan {
 
 namespace {
 
@@ -476,4 +476,4 @@ void LocService::handleMessage(const QmiMessage& message) {
     }
 }
 
-}  // namespace rmx3371
+}  // namespace spartan

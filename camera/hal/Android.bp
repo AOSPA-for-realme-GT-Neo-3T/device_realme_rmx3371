@@ -15,7 +15,7 @@
 //
 
 cc_binary {
-    name: "android.hardware.camera.provider-service.rmx3371",
+    name: "android.hardware.camera.provider-service.spartan",
     relative_install_path: "hw",
     init_rc: ["provider.rc"],
     vintf_fragments: ["provider.xml"],
@@ -66,7 +66,7 @@ cc_binary {
         "libvulkan",
     ],
     static_libs: [
-        "librmx3371_raw10",
+        "libspartan_raw10",
         "android.hardware.camera.common@1.0-helper",
         "libaidlcommonsupport",
     ],

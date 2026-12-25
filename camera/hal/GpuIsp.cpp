@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#define LOG_TAG "RmxGpuIsp"
+#define LOG_TAG "SpartanGpuIsp"
 #include "GpuIsp.h"
 
 #include <fcntl.h>
@@ -18,11 +18,11 @@
 #include <log/log.h>
 #else
 #include <cstdio>
-#define RMX_LOG(level, ...) \
+#define SPARTAN_LOG(level, ...) \
     (fprintf(stderr, level " " LOG_TAG ": " __VA_ARGS__), fputc('\n', stderr))
-#define ALOGI(...) RMX_LOG("I", __VA_ARGS__)
-#define ALOGW(...) RMX_LOG("W", __VA_ARGS__)
-#define ALOGE(...) RMX_LOG("E", __VA_ARGS__)
+#define ALOGI(...) SPARTAN_LOG("I", __VA_ARGS__)
+#define ALOGW(...) SPARTAN_LOG("W", __VA_ARGS__)
+#define ALOGE(...) SPARTAN_LOG("E", __VA_ARGS__)
 #endif
 
 #include "gpu_isp_spv.h"
@@ -151,7 +151,7 @@ GpuIsp::Impl::~Impl() {
 
 bool GpuIsp::Impl::init() {
     auto app = vk<VkApplicationInfo>(VK_STRUCTURE_TYPE_APPLICATION_INFO);
-    app.pApplicationName = "rmx3371-camera-isp";
+    app.pApplicationName = "spartan-camera-isp";
     app.apiVersion = VK_API_VERSION_1_1;
     auto ici = vk<VkInstanceCreateInfo>(VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO);
     ici.pApplicationInfo = &app;

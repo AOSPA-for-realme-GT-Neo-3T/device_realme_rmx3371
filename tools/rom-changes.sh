@@ -2,10 +2,10 @@
 # List every repository of the ROM checkout that differs from what the manifest says:
 # uncommitted changes, untracked files, or local commits not on the synced revision.
 #
-#   device/realme/rmx3371_mainline/tools/rom-changes.sh [--save DIR]
+#   device/realme/spartan/tools/rom-changes.sh [--save DIR]
 #
-# Run from the top of the checkout. Repositories that belong to us (remote "rmx" in
-# manifest/rmx3371_mainline.xml) are marked OURS: commit and push there. Anything else
+# Run from the top of the checkout. Repositories that belong to us (remote "spartan" in
+# manifest/spartan.xml) are marked OURS: commit and push there. Anything else
 # is a change to the ROM or to an upstream repo: move it into our trees, fork it, or
 # send it upstream, or a repo sync will drop it. --save DIR writes each change as a
 # patch (uncommitted and committed) so nothing is lost before a sync.
@@ -16,8 +16,8 @@ set -u
 save=""
 [ "${1:-}" = "--save" ] && { mkdir -p "${2:?--save needs a directory}"; save=$(cd "$2" && pwd); }
 
-manifest="$(dirname "$0")/../manifest/rmx3371_mainline.xml"
-ours=$(grep -o 'path="[^"]*"[^>]*remote="rmx"' "$manifest" 2>/dev/null | sed 's/path="\([^"]*\)".*/\1/')
+manifest="$(dirname "$0")/../manifest/spartan.xml"
+ours=$(grep -o 'path="[^"]*"[^>]*remote="spartan"' "$manifest" 2>/dev/null | sed 's/path="\([^"]*\)".*/\1/')
 branch=$(git -C .repo/manifests rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null | sed 's#.*/##')
 
 check() {

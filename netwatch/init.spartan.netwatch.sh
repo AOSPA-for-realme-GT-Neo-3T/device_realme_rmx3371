@@ -19,7 +19,7 @@
 
 INTERVAL=${1:-15}
 PCI=0002:01:00.0
-LOCK=rmx3371-netwatch
+LOCK=spartan-netwatch
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/data/vendor/dbus/system_bus_socket
 
 log() { echo "netwatch: $*" > /dev/kmsg; }
@@ -84,7 +84,7 @@ ims_since=0
 while :; do
     sleep "$INTERVAL"
     t=$(now)
-    ims=$(getprop vendor.rmx.ims.state)
+    ims=$(getprop vendor.spartan.ims.state)
 
     # The usual case costs next to nothing: data interface and calls are there
     if [ "$ims" = wwan_voice_available ] && has_link; then
@@ -138,7 +138,7 @@ while :; do
         *)
             # Ended by itself, not by vendor.rmx-ims-end
             if [ "$(getprop init.svc.vendor.rmx-imsdcm-auto)" != stopped ] ||
-               [ "$(getprop vendor.rmx.ims.stop)" = 1 ]; then
+               [ "$(getprop vendor.spartan.ims.stop)" = 1 ]; then
                 ims_since=0
                 continue
             fi

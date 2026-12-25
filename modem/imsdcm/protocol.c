@@ -58,7 +58,7 @@ int decode_request(struct request *r, uint32_t port, const uint8_t *p, size_t n)
     if(r->apn==APN_OTHER){r->reject="APN name";return DENIED;}
     if(r->rat!=1 && r->rat!=2){r->reject="network";return UNSUPPORTED;}
     if(r->ip>1){r->reject="IP family";return UNSUPPORTED;}
-    // In the RMX3371 vendor daemon EPC carries two profile fields. The low
+    // In the spartan vendor daemon EPC carries two profile fields. The low
     // 16 bits go to the 3GPP selector, the high 16 to 3GPP2. Keep the raw
     // word for replay matching, but never pass it directly to WDS or MM.
     uint32_t index=r->profile;

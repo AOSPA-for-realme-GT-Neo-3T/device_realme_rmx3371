@@ -16,7 +16,7 @@
 
 #include "LocService.h"
 
-namespace rmx3371 {
+namespace spartan {
 
 using namespace aidl::android::hardware::gnss;
 
@@ -105,4 +105,4 @@ class Gnss : public BnGnss, private LocService::Listener {
     std::set<uint16_t> mUsed;  // satellites of the last position, numbers of the modem
 };
 
-}  // namespace rmx3371
+}  // namespace spartan

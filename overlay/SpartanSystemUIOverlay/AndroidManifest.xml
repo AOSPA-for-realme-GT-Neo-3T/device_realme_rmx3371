@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.android.systemui.overlay.rmx3371">
+    package="com.android.systemui.overlay.spartan">
     <overlay android:targetPackage="com.android.systemui"
         android:isStatic="true" android:priority="700" />
     <application android:hasCode="false" />

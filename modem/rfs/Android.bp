@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 cc_binary {
-    name: "rmx3371-mcfg-reader",
+    name: "spartan-mcfg-reader",
     vendor: true,
-    init_rc: ["rmx3371-mcfg.rc"],
+    init_rc: ["spartan-mcfg.rc"],
     shared_libs: ["liblog"],
     srcs: ["mcfg.c"],
     cflags: ["-Wall", "-Wextra", "-Werror"],

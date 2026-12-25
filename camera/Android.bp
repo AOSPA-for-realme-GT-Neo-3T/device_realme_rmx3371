@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 cc_library_static {
-    name: "librmx3371_raw10",
+    name: "libspartan_raw10",
     vendor: true,
     srcs: ["raw10.c", "raw10_auto.c"],
     export_include_dirs: ["."],

@@ -10,10 +10,10 @@
 //
 
 cc_binary {
-    name: "android.hardware.biometrics.fingerprint-service.rmx3371",
+    name: "android.hardware.biometrics.fingerprint-service.spartan",
     relative_install_path: "hw",
-    init_rc: ["android.hardware.biometrics.fingerprint-service.rmx3371.rc"],
-    vintf_fragments: ["android.hardware.biometrics.fingerprint-service.rmx3371.xml"],
+    init_rc: ["android.hardware.biometrics.fingerprint-service.spartan.rc"],
+    vintf_fragments: ["android.hardware.biometrics.fingerprint-service.spartan.xml"],
     srcs: [
         "AncDevice.cpp",
         "CancellationSignal.cpp",
@@ -40,7 +40,7 @@ cc_binary {
         "android.hardware.biometrics.common.util",
     ],
     static_libs: [
-        "libandroid.hardware.biometrics.fingerprint.rmx3371.Props",
+        "libandroid.hardware.biometrics.fingerprint.spartan.Props",
     ],
     vendor: true,
 }
@@ -49,7 +49,7 @@ cc_binary {
 // HAL builds on ROMs without that repository (AOSPA). The module name in
 // fingerprint.sysprop stays the same, so the code is unchanged.
 sysprop_library {
-    name: "android.hardware.biometrics.fingerprint.rmx3371.Props",
+    name: "android.hardware.biometrics.fingerprint.spartan.Props",
     srcs: ["fingerprint.sysprop"],
     property_owner: "Vendor",
     vendor: true,
@@ -69,7 +69,7 @@ cc_library_shared {
 // libion for the stock fingerprint library, on dma-heap (the kernel has no ION).
 // AOSP's libion module is a different library, so this one only takes its file name.
 cc_library_shared {
-    name: "libion.rmx3371",
+    name: "libion.spartan",
     stem: "libion",
     // /vendor/lib64/libion.so is AOSP libion's path; the HAL service puts
     // this directory on its library path (see its .rc).
@@ -96,7 +96,7 @@ cc_binary {
     ],
     local_include_dirs: ["qsee-supplicant/include"],
     cflags: ["-D_GNU_SOURCE", "-std=c11", "-Wall", "-Wextra", "-Werror"],
-    init_rc: ["fingerprint.rmx3371.rc"],
+    init_rc: ["fingerprint.spartan.rc"],
     compile_multilib: "64",
     vendor: true,
 }

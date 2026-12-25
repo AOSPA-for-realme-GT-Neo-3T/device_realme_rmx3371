@@ -80,7 +80,7 @@ class UdfpsBackend : public ISensorBackend {
         SensorInfo info;
         info.sensorHandle = kHandle;
         info.name = "UDFPS Sensor";
-        info.vendor = "RMX3371";
+        info.vendor = "spartan";
         info.version = 1;
         info.type = static_cast<SensorType>(static_cast<int32_t>(SensorType::DEVICE_PRIVATE_BASE) + 1);
         info.typeAsString = "org.lineageos.sensor.udfps";

@@ -1,4 +1,4 @@
-# RMX3371 product properties (they come after the ones of vendor and win)
+# spartan product properties (they come after the ones of vendor and win)
 
 # Holding the power key on the charging screen restarts the phone. device/mainline/common sets 1: Android
 # then goes on without a restart, with ro.bootmode=charger, and its USB service (usbd) quits in that mode.

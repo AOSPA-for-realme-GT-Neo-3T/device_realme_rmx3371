@@ -49,7 +49,7 @@ constexpr size_t enum_size() {
     return static_cast<size_t>(*(ndk::enum_range<T>().end() - 1)) + 1;
 }
 
-// RMX3371: double tap to wake is the touch driver's (edt-ft5x06, FT3658U) gesture mode.
+// spartan: double tap to wake is the touch driver's (edt-ft5x06, FT3658U) gesture mode.
 static constexpr char kDoubleTapNode[] = "/sys/bus/i2c/devices/13-0038/double_tap_enable";
 
 ScopedAStatus Power::setMode(Mode type, bool enabled) {

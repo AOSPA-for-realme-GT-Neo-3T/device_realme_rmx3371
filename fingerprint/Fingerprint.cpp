@@ -4,7 +4,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * Modified for the realme GT Neo 3T (RMX3371): drives the stock JIIOV library
+ * Modified for the realme GT Neo 3T (spartan): drives the stock JIIOV library
  * through AncDevice and supports its under-display optical sensor.
  */
 

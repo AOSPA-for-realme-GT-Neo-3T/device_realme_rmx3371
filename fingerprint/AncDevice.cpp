@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#define LOG_TAG "android.hardware.biometrics.fingerprint-service.rmx3371"
+#define LOG_TAG "android.hardware.biometrics.fingerprint-service.spartan"
 
 #include "AncDevice.h"
 

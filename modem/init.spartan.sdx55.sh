@@ -76,11 +76,11 @@ log "firmware set ready in $FW ($(ls $FW | wc -l) files)"
 # The external modem can request MCFG files as soon as IPCR comes up.
 # Allow the post-fs reader a bounded startup interval. Never block boot on it.
 attempt=0
-while [ "$(getprop vendor.rmx.mcfg.ready)" != 1 ] && [ "$attempt" -lt 20 ]; do
+while [ "$(getprop vendor.spartan.mcfg.ready)" != 1 ] && [ "$attempt" -lt 20 ]; do
     sleep 0.1
     attempt=$((attempt + 1))
 done
-if [ "$(getprop vendor.rmx.mcfg.ready)" = 1 ]; then
+if [ "$(getprop vendor.spartan.mcfg.ready)" = 1 ]; then
     log "MCFG reader published before MHI"
 else
     log "MCFG reader unavailable, continuing with normal Sahara startup"

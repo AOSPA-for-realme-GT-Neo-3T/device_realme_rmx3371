@@ -5,7 +5,7 @@
  */
 
 #pragma once
-#define LOG_TAG "android.hardware.biometrics.fingerprint-service.rmx3371"
+#define LOG_TAG "android.hardware.biometrics.fingerprint-service.spartan"
 
 #include <aidl/android/hardware/biometrics/fingerprint/BnSession.h>
 #include <aidl/android/hardware/biometrics/fingerprint/ISessionCallback.h>

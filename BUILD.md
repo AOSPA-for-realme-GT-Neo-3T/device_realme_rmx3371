@@ -1,4 +1,4 @@
-# realme GT Neo 3T (RMX3371) on the ACK android18-7.3 kernel
+# realme GT Neo 3T (spartan, model RMX3371) on the ACK android18-7.3 kernel
 
 One device tree for two ROMs, both Android 17: LineageOS 24.0 and AOSPA (Paranoid
 Android) calcite.
@@ -7,10 +7,10 @@ Android) calcite.
 
 | What | Repository | Branch |
 |---|---|---|
-| Kernel source | github.com/bibindasb/kernal_sm8250_ack | `rmx3371-ack-7.3` |
-| Device tree (this repo) | AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371 | `lineage-24.0-mainline` |
-| Vendor tree | AOSPA-for-realme-GT-Neo-3T/vendor_realme_rmx3371 | `lineage-24.0-mainline` |
-| Forked upstream repos (our changes on top) | AOSPA-for-realme-GT-Neo-3T/<upstream name> | `lineage-24.0-rmx3371` |
+| Kernel source | github.com/bibindasb/kernal_sm8250_ack | `calcite` |
+| Device tree (this repo) | AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371 | `calcite` |
+| Vendor tree | AOSPA-for-realme-GT-Neo-3T/vendor_realme_rmx3371 | `calcite` |
+| Forked upstream repos (our changes on top) | AOSPA-for-realme-GT-Neo-3T/<upstream name> | `calcite` |
 
 The kernel is prebuilt into `prebuilt/` of this tree, so the ROM build does not need the
 kernel source.
@@ -46,7 +46,7 @@ These change the ROM itself, because nothing in our own repositories can do the 
 **A `repo sync` drops them.** Apply them again after every sync:
 
 ```bash
-device/realme/rmx3371_mainline/tools/apply-patches.sh
+device/realme/spartan/tools/apply-patches.sh
 ```
 
 The build stops with an error when one is missing.
@@ -57,12 +57,12 @@ The build stops with an error when one is missing.
 mkdir lineage && cd lineage
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
-M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest
-curl -fL -o .repo/local_manifests/rmx3371_mainline.xml $M/rmx3371_mainline.xml
+M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/calcite/manifest
+curl -fL -o .repo/local_manifests/spartan.xml $M/spartan.xml
 repo sync -c -j8 --no-tags
-device/realme/rmx3371_mainline/tools/apply-patches.sh
+device/realme/spartan/tools/apply-patches.sh
 source build/envsetup.sh
-lunch lineage_rmx3371_mainline-cp2a-userdebug
+lunch lineage_spartan-cp2a-userdebug
 m
 ```
 
@@ -75,14 +75,14 @@ per-SoC HALs, the other adds the LineageOS IMS stack and video service.
 mkdir aospa && cd aospa
 repo init -u https://github.com/AOSPA/manifest -b calcite --git-lfs
 mkdir -p .repo/local_manifests
-M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/lineage-24.0-mainline/manifest
-curl -fL -o .repo/local_manifests/rmx3371_mainline.xml $M/rmx3371_mainline.xml
-curl -fL -o .repo/local_manifests/rmx3371_aospa_remove.xml $M/aospa/rmx3371_aospa_remove.xml
-curl -fL -o .repo/local_manifests/rmx3371_lineage_hw.xml $M/aospa/rmx3371_lineage_hw.xml
+M=https://raw.githubusercontent.com/AOSPA-for-realme-GT-Neo-3T/device_realme_rmx3371/calcite/manifest
+curl -fL -o .repo/local_manifests/spartan.xml $M/spartan.xml
+curl -fL -o .repo/local_manifests/spartan_aospa_remove.xml $M/aospa/spartan_aospa_remove.xml
+curl -fL -o .repo/local_manifests/spartan_lineage_hw.xml $M/aospa/spartan_lineage_hw.xml
 repo sync -c -j8 --no-tags
-device/realme/rmx3371_mainline/tools/apply-patches.sh
+device/realme/spartan/tools/apply-patches.sh
 source build/envsetup.sh
-lunch aospa_rmx3371_mainline-userdebug
+lunch aospa_spartan-userdebug
 m otapackage superimage
 ```
 
@@ -104,7 +104,7 @@ What to know about AOSPA:
 - It keeps ordinary phone settings per Qualcomm chip, in
   `device/qcom/common/vendor/overlay/<chip>`, and this device does not use those. What the
   phone needs (navigation bar, gestures, automatic brightness, camera hole) is in
-  `overlay/Rmx3371FrameworkOverlay`.
+  `overlay/SpartanFrameworkOverlay`.
 - Double tap to wake is one of its off-screen gestures in Settings. It takes the switch
   from `TARGET_TAP_TO_WAKE_NODE` and the key from `config_doubleTapKeyCode`.
 - Its SELinux rules use a few types of Qualcomm's own policy, which this device does not
@@ -136,8 +136,8 @@ the network back after a failure, from the inside out:
 - The kernel resets the link when the modem resets itself, and `mhi_pci_generic` starts the modem
   again. That takes about 7 s. The state is in `mhi_recovery_state` of the PCI device 0002:01:00.0.
 - ModemManager tries again when the modem doesn't answer, `mm-radio` lets go of the modem when
-  ModemManager ends, and `rmx3371-imsdcm` (calls over LTE) waits for the modem.
-- `netwatch/init.rmx3371.netwatch.sh` looks every 15 s. If there is no modem in ModemManager
+  ModemManager ends, and `spartan-imsdcm` (calls over LTE) waits for the modem.
+- `netwatch/init.spartan.netwatch.sh` looks every 15 s. If there is no modem in ModemManager
   although it runs, it restarts the services and then resets the modem. It logs to dmesg.
 
 `echo 1 > /sys/bus/mhi/devices/mhi1/soc_reset` resets only the modem.
@@ -154,7 +154,7 @@ the HAL does that whenever the modem starts. Android downloads orbit data from t
 
 - The limits are in the kernel's device tree, zone `skin-msm-thermal`: one fixed limit per
   temperature step, from 44 C on the board. The CPU and GPU zones (90 and 85 C) stay as they are.
-- `thermal/thermal-rmx3371.json` only tells Android how warm the phone is. Every value for
+- `thermal/thermal-spartan.json` only tells Android how warm the phone is. Every value for
   `skin-msm-thermal` there must also be a trip in that zone, because the service only looks at
   the sensor when a trip is crossed.
 - `chg_temp` (PM8150B) reads 377 C as soon as USB is unplugged. Never use it for a limit.
@@ -164,12 +164,12 @@ the HAL does that whenever the modem starts. Android downloads orbit data from t
 Use the toolchain of the ROM tree, so that the result matches the prebuilt one:
 
 ```bash
-git clone --depth 1 -b rmx3371-ack-7.3 https://github.com/bibindasb/kernal_sm8250_ack kernel
+git clone --depth 1 -b calcite https://github.com/bibindasb/kernal_sm8250_ack kernel
 cd kernel
 export PATH=<ROM tree>/prebuilts/clang/host/linux-x86/clang-r596125/bin:$PATH
-export KBUILD_BUILD_USER=bibindasb KBUILD_BUILD_HOST=rmx3371
-make ARCH=arm64 LLVM=1 O=out rmx3371_defconfig
-make ARCH=arm64 LLVM=1 O=out -j$(nproc) DTC_FLAGS=-@ Image modules qcom/sm8250-realme-rmx3371.dtb
+export KBUILD_BUILD_USER=bibindasb KBUILD_BUILD_HOST=spartan
+make ARCH=arm64 LLVM=1 O=out spartan_defconfig
+make ARCH=arm64 LLVM=1 O=out -j$(nproc) DTC_FLAGS=-@ Image modules qcom/sm8250-realme-spartan.dtb
 ```
 
 Then copy the results into `prebuilt/`:
@@ -177,7 +177,7 @@ Then copy the results into `prebuilt/`:
 | From `out/` | To `prebuilt/` |
 |---|---|
 | `arch/arm64/boot/Image` | `Image` |
-| `arch/arm64/boot/dts/qcom/sm8250-realme-rmx3371.dtb` | `dtb/` |
+| `arch/arm64/boot/dts/qcom/sm8250-realme-spartan.dtb` | `dtb/` |
 | the 9 modules listed in `prebuilt/modules`, stripped and then signed (below) | `modules/` |
 | `.config` | `kernel.config` |
 
@@ -198,11 +198,11 @@ Compare the symbol names (`System.map` against `/proc/kallsyms` on the phone) in
 `repo sync` can drop uncommitted work. From the top of the checkout:
 
 ```bash
-device/realme/rmx3371_mainline/tools/rom-changes.sh               # list
-device/realme/rmx3371_mainline/tools/rom-changes.sh --save ~/rc   # list and save patches
+device/realme/spartan/tools/rom-changes.sh               # list
+device/realme/spartan/tools/rom-changes.sh --save ~/rc   # list and save patches
 ```
 
-`OURS` means one of our repositories (manifest remote `rmx`): commit there and push.
+`OURS` means one of our repositories (manifest remote `spartan`): commit there and push.
 `ROM/UPSTREAM` means a change to the plain ROM: apart from the platform patches above it
 does not belong there. Move it into the device or vendor tree (overlay, sepolicy, props,
 our own HAL), fork it, or send it upstream.
@@ -213,5 +213,5 @@ our own HAL), fork it, or send it upstream.
 cd hardware/mainline/qcom                      # any forked path
 git fetch https://github.com/LineageOS/android_hardware_mainline_qcom lineage-24.0
 git merge FETCH_HEAD                           # our commits stay on top
-git push rmx HEAD:lineage-24.0-rmx3371
+git push rmx HEAD:calcite
 ```

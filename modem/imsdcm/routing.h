@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef RMX3371_ROUTING_H
-#define RMX3371_ROUTING_H
+#ifndef SPARTAN_ROUTING_H
+#define SPARTAN_ROUTING_H
 #include <stdbool.h>
 #include <stdint.h>
 struct tray {

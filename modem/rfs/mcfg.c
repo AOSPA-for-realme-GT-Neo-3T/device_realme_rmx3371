@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Read-only RMX3371 modem configuration plus a bounded volatile store for
+// Read-only spartan modem configuration plus a bounded volatile store for
 // the SDX55 remote filesystem. No access to persist or the Sahara inputs.
 #include <endian.h>
 #include <errno.h>
@@ -49,7 +49,7 @@ static int profile(int root, char *name)
     if (strncmp(path, prefix, sizeof(prefix)-1)) return -1;
     category = "modem-pr";
     path += sizeof(prefix)-1;
-    // Only the four module names in the RMX3371 modem inventory. Do not
+    // Only the four module names in the spartan modem inventory. Do not
     // expose the rest of the mount, writable state, or the Sahara inputs.
     const char hw[] = "mcfg/configs/mcfg_hw/", sw[] = "mcfg/configs/mcfg_sw/";
     if (strncmp(path, hw, sizeof(hw)-1) && strncmp(path, sw, sizeof(sw)-1) &&
@@ -395,7 +395,7 @@ static struct qrtr_ctrl_pkt announcement(void)
 #ifdef __ANDROID__
 #include <android/log.h>
 #include <sys/system_properties.h>
-#define REPORT(...) __android_log_print(ANDROID_LOG_INFO, "rmx-mcfg", __VA_ARGS__)
+#define REPORT(...) __android_log_print(ANDROID_LOG_INFO, "spartan-mcfg", __VA_ARGS__)
 #else
 #define REPORT(...) fprintf(stderr, __VA_ARGS__)
 #endif
@@ -418,7 +418,7 @@ int main(void)
         return 1;
     }
 #ifdef __ANDROID__
-    if (__system_property_set("vendor.rmx.mcfg.ready", "1") != 0)
+    if (__system_property_set("vendor.spartan.mcfg.ready", "1") != 0)
         REPORT("Could not signal readiness");
 #endif
     REPORT("SDX55 MCFG reader published 4096/3\n");

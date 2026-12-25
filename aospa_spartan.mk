@@ -14,7 +14,7 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
 # Inherit from device
-$(call inherit-product, device/realme/rmx3371_mainline/device.mk)
+$(call inherit-product, device/realme/spartan/device.mk)
 
 # Inherit from the AOSPA configuration.
 $(call inherit-product, vendor/aospa/target/product/aospa-target.mk)
@@ -24,8 +24,8 @@ $(call inherit-product, vendor/aospa/target/product/aospa-target.mk)
 PRODUCT_PACKAGES += \
     com.android.hardware.biometrics.face.virtual
 
-PRODUCT_NAME := aospa_rmx3371_mainline
-PRODUCT_DEVICE := rmx3371_mainline
+PRODUCT_NAME := aospa_spartan
+PRODUCT_DEVICE := spartan
 PRODUCT_BRAND := realme
 PRODUCT_MANUFACTURER := realme
 PRODUCT_MODEL := RMX3371

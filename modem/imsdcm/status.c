@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "dcm.h"
-// B26 RMX3371. Use one private QRTR client per service on modem node 3.
+// B26 spartan. Use one private QRTR client per service on modem node 3.
 // Each gets a temporary IMS binding to subscription index 0 (first SIM).
 // Neither client changes registration, service configuration or SIM mapping.
 // Only the allowlisted fields are printed. Discard free-form error text.
@@ -150,7 +150,7 @@ static int discover(int fd,unsigned svc,struct sockaddr_qrtr *target) {
 }
 static int request(int fd,const struct sockaddr_qrtr *target,unsigned svc,uint8_t tx,uint8_t msg) {
     // IMSA has an optional binding TLV, IMSS has a mandatory binding TLV.
-    // The RMX3371 RIL maps the primary stack to the zero-based index 0.
+    // The spartan RIL maps the primary stack to the zero-based index 0.
     uint8_t q[14]={0,tx,0,msg,0,0,0};
     size_t len=7;
     if ((svc==IMSA && msg==BIND_A) || (svc==IMSS && msg==BIND_S)) {

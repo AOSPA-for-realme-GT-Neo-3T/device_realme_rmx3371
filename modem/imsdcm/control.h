@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The debug product uses two disabled init actions. The USB launcher instead
 // supplies short leases on stdin. No saved SIM information or auto-redial.
-#ifndef RMX_CONTROL_H
-#define RMX_CONTROL_H
-#define STOP "vendor.rmx.ims.stop"
-#define STATE "vendor.rmx.ims.state"
-#define HOLD "vendor.rmx.vowifi.hold"
+#ifndef SPARTAN_CONTROL_H
+#define SPARTAN_CONTROL_H
+#define STOP "vendor.spartan.ims.stop"
+#define STATE "vendor.spartan.ims.state"
+#define HOLD "vendor.spartan.vowifi.hold"
 static char request_key[80];
 static bool android_mode;
 static bool auto_mode;

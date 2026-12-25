@@ -8,12 +8,12 @@
 //
 
 cc_binary {
-    name: "android.hardware.light-service.rmx3371",
+    name: "android.hardware.light-service.spartan",
     defaults: ["hidl_defaults"],
     vendor: true,
     relative_install_path: "hw",
-    init_rc: ["android.hardware.light-service.rmx3371.rc"],
-    vintf_fragments: ["android.hardware.light-service.rmx3371.xml"],
+    init_rc: ["android.hardware.light-service.spartan.rc"],
+    vintf_fragments: ["android.hardware.light-service.spartan.xml"],
     // The panel is /sys/class/backlight/ae94000.dsi.0, not one of the HAL's known names.
     cflags: ["-DSCAN_FOR_BACKLIGHT_DEVICES"],
     srcs: [
@@ -34,12 +34,12 @@ cc_binary {
         "android.hardware.light-V2-ndk",
     ],
     static_libs: [
-        "libandroid.hardware.light.rmx3371.Props",
+        "libandroid.hardware.light.spartan.Props",
     ],
 }
 
 sysprop_library {
-    name: "android.hardware.light.rmx3371.Props",
+    name: "android.hardware.light.spartan.Props",
     srcs: ["light.sysprop"],
     property_owner: "Vendor",
     vendor: true,

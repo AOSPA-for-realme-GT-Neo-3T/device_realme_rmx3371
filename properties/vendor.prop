@@ -1,7 +1,7 @@
-# RMX3371 mainline vendor properties
+# spartan mainline vendor properties
 # (ro.sf.lcd_density comes from TARGET_SCREEN_DENSITY; sys.usb.controller is set by init from /sys/class/udc)
 
-# Remoteproc: the DTS firmware-name paths are used as they are (/vendor/firmware/qcom/sm8250/realme/rmx3371/)
+# Remoteproc: the DTS firmware-name paths are used as they are (/vendor/firmware/qcom/sm8250/realme/spartan/)
 
 # drm_hwcomposer scans /dev/dri/card0, card1, ... and stops at the first missing node.
 # simpledrm takes card0 at boot and is removed when msm binds, so msm DPU is card1:

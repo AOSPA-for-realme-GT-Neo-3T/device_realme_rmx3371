@@ -17,8 +17,8 @@ int main() {
     ABinderProcess_setThreadPoolMaxThreadCount(1);
     ABinderProcess_startThreadPool();
 
-    auto gnss = ndk::SharedRefBase::make<rmx3371::Gnss>();
-    const std::string name = std::string(rmx3371::Gnss::descriptor) + "/default";
+    auto gnss = ndk::SharedRefBase::make<spartan::Gnss>();
+    const std::string name = std::string(spartan::Gnss::descriptor) + "/default";
     CHECK_EQ(AServiceManager_addService(gnss->asBinder().get(), name.c_str()), STATUS_OK)
             << "cannot register " << name;
 

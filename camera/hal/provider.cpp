@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#define LOG_TAG "RmxCameraProvider"
+#define LOG_TAG "SpartanCameraProvider"
 #include "ExternalCameraProvider.h"
 #include <algorithm>
 #include <chrono>

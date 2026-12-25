@@ -1,13 +1,13 @@
 // AOSP's example Power HAL (hardware/interfaces/power/aidl/default) with
-// double tap to wake for the RMX3371 touchscreen.
+// double tap to wake for the spartan touchscreen.
 // SPDX-License-Identifier: Apache-2.0
 
 cc_binary {
-    name: "android.hardware.power-service.rmx3371",
+    name: "android.hardware.power-service.spartan",
     defaults: ["android.hardware.power-ndk_shared"],
     relative_install_path: "hw",
-    init_rc: ["android.hardware.power-service.rmx3371.rc"],
-    vintf_fragments: ["android.hardware.power-service.rmx3371.xml"],
+    init_rc: ["android.hardware.power-service.spartan.rc"],
+    vintf_fragments: ["android.hardware.power-service.spartan.xml"],
     vendor: true,
     shared_libs: [
         "android.hardware.common-V2-ndk",

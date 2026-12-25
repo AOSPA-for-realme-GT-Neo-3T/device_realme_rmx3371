@@ -1327,7 +1327,7 @@ std::unique_ptr<V4L2Frame> ExternalCameraDeviceSession::dequeueV4l2FrameLocked(n
 
     // Report one accepted RAW buffer per configuration, without saving pixels.
     if (mFirstRequest) {
-        ALOGI("RMX first RAW buffer camera=%s sensor=%sbytes=%u",
+        ALOGI("spartan first RAW buffer camera=%s sensor=%sbytes=%u",
               mCameraId.c_str(), camss::mode(mCfg.cameraIdOffset).sensor,
               buffer.plane.bytesused);
     }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef RMX3371_DCM_H
-#define RMX3371_DCM_H
+#ifndef SPARTAN_DCM_H
+#define SPARTAN_DCM_H
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

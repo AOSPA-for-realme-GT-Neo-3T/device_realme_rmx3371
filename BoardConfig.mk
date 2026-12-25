@@ -2,12 +2,12 @@
 # SPDX-FileCopyrightText: The LineageOS Project
 # SPDX-License-Identifier: Apache-2.0
 #
-# realme GT Neo 3T (RMX3371, SM8250) on the mainline Linux kernel.
+# realme GT Neo 3T (spartan, SM8250) on the mainline Linux kernel.
 # Modelled on device/xiaomi/mi7150-mainline (LineageOS, Linux 7.2) and the
-# stock-kernel RMX3371 tree (partition layout, boot image format, AVB).
+# stock-kernel spartan tree (partition layout, boot image format, AVB).
 
-USES_DEVICE_REALME_RMX3371_MAINLINE := true
-DEVICE_PATH := device/realme/rmx3371_mainline
+USES_DEVICE_REALME_SPARTAN := true
+DEVICE_PATH := device/realme/spartan
 
 # Thermal HAL (also set in device.mk): selects the libpm thermal sepolicy in the common board config
 TARGET_THERMAL_HAL := linaro-libpm
@@ -47,8 +47,8 @@ BOARD_RAMDISK_USE_LZ4 := true
 # (b12: 75-90 % of the UART busy from 20 to 60 s, every logging process
 # throttled). Kernel messages still reach dmesg, tty0 and pstore (ramoops).
 BOARD_KERNEL_CMDLINE := \
-    androidboot.hardware=rmx3371 \
-    androidboot.fstab_suffix=rmx3371 \
+    androidboot.hardware=spartan \
+    androidboot.fstab_suffix=spartan \
     $(MAINLINE_QCOM_SOC_ANDROIDBOOT_PARAMS) \
     $(MAINLINE_COMMON_ANDROIDBOOT_PARAMS) \
     androidboot.selinux=permissive \
@@ -67,7 +67,7 @@ BOARD_KERNEL_CMDLINE := \
     reboot=panic_warm \
     hw_protection=reboot
 
-# SELinux: device policy (rules for the context= mounts in fstab.rmx3371)
+# SELinux: device policy (rules for the context= mounts in fstab.spartan)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 ifneq ($(wildcard vendor/aospa/sepolicy),)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/aospa
@@ -85,10 +85,10 @@ TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
 BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
 
-# Kernel: prebuilt ACK android18-7.3 (Linux 7.3.2), branch rmx3371-ack-7.3 of
+# Kernel: prebuilt ACK android18-7.3 (Linux 7.3.2), branch calcite of
 # github.com/bibindasb/kernal_sm8250_ack, built as described in BUILD.md. The q6voice and
 # MHI modules in prebuilt/modules go to /vendor/lib/modules and are loaded by
-# init.rmx3371.rc / init.rmx3371.sdx55.sh; everything else is built in.
+# init.spartan.rc / init.spartan.sdx55.sh; everything else is built in.
 BOARD_KERNEL_IMAGE_NAME := Image
 TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/Image
 TARGET_KERNEL_MIXED_MODE := false
@@ -97,7 +97,7 @@ BOARD_PREBUILT_DTBIMAGE_DIR := $(DEVICE_PATH)/prebuilt/dtb
 BOARD_PREBUILT_DTBOIMAGE := $(DEVICE_PATH)/prebuilt/dtbo.img
 BOARD_INCLUDE_RECOVERY_DTBO := true
 
-# Partitions (sizes from the stock RMX3371 tree / GPT)
+# Partitions (sizes from the stock spartan tree / GPT)
 BOARD_BOOTIMAGE_PARTITION_SIZE := 100663296
 BOARD_DTBOIMG_PARTITION_SIZE := 25165824
 BOARD_RECOVERYIMAGE_PARTITION_SIZE := 134217728
@@ -105,9 +105,9 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 113948700672
 BOARD_USES_METADATA_PARTITION := true
 
 BOARD_SUPER_PARTITION_SIZE := 11274289152
-BOARD_SUPER_PARTITION_GROUPS := rmx3371_dynamic_partitions
-BOARD_RMX3371_DYNAMIC_PARTITIONS_PARTITION_LIST := odm product system system_ext vendor
-BOARD_RMX3371_DYNAMIC_PARTITIONS_SIZE := 11270094848
+BOARD_SUPER_PARTITION_GROUPS := spartan_dynamic_partitions
+BOARD_SPARTAN_DYNAMIC_PARTITIONS_PARTITION_LIST := odm product system system_ext vendor
+BOARD_SPARTAN_DYNAMIC_PARTITIONS_SIZE := 11270094848
 
 $(foreach p, ODM PRODUCT SYSTEM SYSTEM_EXT VENDOR, \
     $(eval BOARD_$(p)IMAGE_FILE_SYSTEM_TYPE := ext4) \
@@ -119,12 +119,12 @@ TARGET_PRODUCT_PROP += $(DEVICE_PATH)/properties/product.prop
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/properties/vendor.prop
 
 # Recovery
-TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.rmx3371
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.spartan
 
 # Releasetools / build checks: the remoteproc firmware (.mbn) copied below are ELF files
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 
-# Verified boot (as the stock RMX3371 tree: vbmeta with verification disabled, flags 3)
+# Verified boot (as the stock spartan tree: vbmeta with verification disabled, flags 3)
 BOARD_AVB_ENABLE := true
 BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS += --flags 3
 BOARD_AVB_VBMETA_SYSTEM := system system_ext product

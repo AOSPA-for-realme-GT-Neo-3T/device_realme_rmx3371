@@ -4,11 +4,11 @@
 #
 
 PRODUCT_MAKEFILES := \
-    aospa_rmx3371_mainline:$(LOCAL_DIR)/aospa_rmx3371_mainline.mk \
-    lineage_rmx3371_mainline:$(LOCAL_DIR)/lineage_rmx3371_mainline.mk
+    aospa_spartan:$(LOCAL_DIR)/aospa_spartan.mk \
+    lineage_spartan:$(LOCAL_DIR)/lineage_spartan.mk
 
 COMMON_LUNCH_CHOICES := \
-    aospa_rmx3371_mainline-userdebug \
-    aospa_rmx3371_mainline-eng \
-    lineage_rmx3371_mainline-userdebug \
-    lineage_rmx3371_mainline-eng
+    aospa_spartan-userdebug \
+    aospa_spartan-eng \
+    lineage_spartan-userdebug \
+    lineage_spartan-eng
