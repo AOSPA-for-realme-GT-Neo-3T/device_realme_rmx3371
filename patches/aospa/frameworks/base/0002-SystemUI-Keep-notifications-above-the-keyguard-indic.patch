@@ -1,0 +1,51 @@
+From 8edf8ba9c15d968a0439346b98e7e0efaadea51d Mon Sep 17 00:00:00 2001
+From: bibindasb <bibindasappu1@gmail.com>
+Date: Fri, 25 Dec 2026 06:46:28 +0000
+Subject: [PATCH 2/2] SystemUI: Keep notifications above the keyguard
+ indication area
+
+The notification stack on the lock screen ends at the lock icon, because
+the indication area is normally below it. A device can move the area
+above an under-display fingerprint sensor with
+keyguard_indication_margin_bottom, and a long list of notifications then
+covered the text. Take the area into account as well.
+
+Nothing changes when the area is below the lock icon.
+
+Change-Id: Idf5fdbac929c1ea98366ebe8a4840579f85714c3
+---
+ .../sections/NotificationStackScrollLayoutSection.kt  | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/NotificationStackScrollLayoutSection.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/NotificationStackScrollLayoutSection.kt
+index fc26d18fd..704514357 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/NotificationStackScrollLayoutSection.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/NotificationStackScrollLayoutSection.kt
+@@ -45,8 +45,9 @@ constructor(
+     private var disposableHandle: DisposableHandle? = null
+ 
+     /**
+-     * Align the notification placeholder bottom to the top of either the lock icon or the ambient
+-     * indication area, whichever is higher.
++     * Align the notification placeholder bottom to the top of the lock icon, the ambient indication
++     * area or the keyguard indication area, whichever is higher. The latter is above the lock icon
++     * on devices whose under-display fingerprint sensor is close to the bottom edge.
+      */
+     protected fun addNotificationPlaceholderBarrier(constraintSet: ConstraintSet) {
+         constraintSet.apply {
+@@ -54,7 +55,11 @@ constructor(
+                 R.id.nssl_placeholder_barrier_bottom,
+                 Barrier.TOP,
+                 0,
+-                *intArrayOf(R.id.device_entry_icon_view, R.id.ambient_indication_container),
++                *intArrayOf(
++                    R.id.device_entry_icon_view,
++                    R.id.ambient_indication_container,
++                    R.id.keyguard_indication_area,
++                ),
+             )
+             connect(placeHolderId, BOTTOM, R.id.nssl_placeholder_barrier_bottom, TOP)
+         }
+-- 
+2.53.0
+

@@ -9,4 +9,9 @@
     <!-- Size of one pixel in micrometres (6.62 inch, 1080x2400). SystemUI works out the size of the
          fingerprint icon from it. The default of -1 gives an icon of -6000 pixels: a white strip. -->
     <item name="pixel_pitch" format="float" type="dimen">63.9</item>
+
+    <!-- Lock screen texts (charging, "touch the fingerprint sensor") right above the fingerprint
+         icon, whose upper edge is 302 pixels above the bottom. With the default of 32dp they are
+         behind the icon. -->
+    <dimen name="keyguard_indication_margin_bottom">102dp</dimen>
 </resources>
