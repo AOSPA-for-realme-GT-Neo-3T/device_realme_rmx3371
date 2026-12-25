@@ -314,6 +314,11 @@
             "Type": "GPU"
         },
         {
+            "Name": "charger",
+            "Type": "BATTERY",
+            "Optional": true
+        },
+        {
             "Name": "ath11k_thermal",
             "Type": "WIFI",
             "Optional": true
