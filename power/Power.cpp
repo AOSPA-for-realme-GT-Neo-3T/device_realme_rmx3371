@@ -65,7 +65,8 @@ ScopedAStatus Power::setMode(Mode type, bool enabled) {
 
 ScopedAStatus Power::isModeSupported(Mode type, bool* _aidl_return) {
     LOG(INFO) << "Power isModeSupported: " << static_cast<int32_t>(type);
-    *_aidl_return = type >= MODE_RANGE.front() && type <= MODE_RANGE.back();
+    *_aidl_return = type == Mode::DOUBLE_TAP_TO_WAKE || type == Mode::LAUNCH ||
+                    type == Mode::INTERACTIVE;
     return ScopedAStatus::ok();
 }
 
@@ -79,7 +80,7 @@ ScopedAStatus Power::setBoost(Boost type, int32_t durationMs) {
 
 ScopedAStatus Power::isBoostSupported(Boost type, bool* _aidl_return) {
     LOG(INFO) << "Power isBoostSupported: " << static_cast<int32_t>(type);
-    *_aidl_return = type >= BOOST_RANGE.front() && type <= BOOST_RANGE.back();
+    *_aidl_return = type == Boost::INTERACTION || type == Boost::DISPLAY_UPDATE_IMMINENT;
     return ScopedAStatus::ok();
 }
 

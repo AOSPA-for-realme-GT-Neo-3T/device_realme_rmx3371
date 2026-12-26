@@ -19,11 +19,11 @@ using namespace std::chrono_literals;
 namespace {
 
 /* uclamp.min in percent of the fastest core. The small cores reach 25, the big ones 76. */
-constexpr int kInteraction = 50;
-constexpr int kLaunch = 80;
+constexpr int kInteraction = 25;
+constexpr int kLaunch = 60;
 
 /* Android gives a duration for flings only. The finger may rest before it moves again. */
-constexpr auto kInteractionDefault = 600ms;
+constexpr auto kInteractionDefault = 300ms;
 constexpr auto kInteractionMax = 4000ms;
 constexpr auto kFrameAfterPause = 100ms;
 /* In case the end of a start never comes */
@@ -31,7 +31,6 @@ constexpr auto kLaunchMax = 4000ms;
 
 constexpr const char* kNodes[] = {
         "/dev/cpuctl/top-app/cpu.uclamp.min",
-        "/dev/cpuctl/foreground/cpu.uclamp.min",
 };
 
 void setMinimum(int percent) {

@@ -69,3 +69,9 @@ on property:sys.boot_completed=1
     write /proc/sys/vm/stat_interval 10
     # App compilation: at most half of a core's capacity, so that updates do not heat the phone.
     write /dev/cpuctl/dex2oat/cpu.uclamp.max 50
+    # ZRAM (lz4): disable swap read-ahead (random 4 KB faults) and prefer anonymous reclaim
+    write /proc/sys/vm/page-cluster 0
+    write /proc/sys/vm/swappiness 100
+    # Turn hard/soft lockups into warm panics so ramoops captures them
+    write /proc/sys/kernel/hardlockup_panic 1
+    write /proc/sys/kernel/softlockup_panic 1

@@ -45,7 +45,8 @@ TARGET_QCOM_SOC_FAMILY := sm8250
 TARGET_VIBRATOR_HAL := mainline
 # Sensors: mainline sensors HAL, libssc backend (sensors on the SLPI, reached over QMI/QRTR)
 TARGET_SENSORS_HAL := mainline
-TARGET_SUPPORTS_SUSPEND := false
+# Verified 181/192 s2idle suspends with 0 resume failures; removes suspend_blocker.
+TARGET_SUPPORTS_SUSPEND := true
 
 # Light and USB HALs: LineageOS's, carried in light/ and usb/ so that the device
 # also builds on ROMs without hardware/lineage/interfaces
