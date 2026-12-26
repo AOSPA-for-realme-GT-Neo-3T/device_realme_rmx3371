@@ -41,3 +41,5 @@ debug.sf.earlyGl.app.duration=16600000
 # service here that would ask it, so let the Bluetooth stack ask by itself. The chip is a QCA6391 ("hastings").
 ro.vendor.bluetooth.btconfigstore=false
 persist.vendor.qcom.bluetooth.soc=hastings
+# Route HFP SCO audio through the AIDL Bluetooth audio module (software datapath).
+bluetooth.sco.managed_by_audio=true
