@@ -1,12 +1,15 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 #
-# Dolby Atmos: effect library and its service (vendor/realme/spartan/dolby), settings app of AOSPA (app/, from
-# hardware_xiaomi, branch calcite). The legacy effect HAL loads the library, /odm/etc/audio_effects.xml comes first there.
+# Dolby Atmos: verified spartan MOBILE v1.6.1 DAP stack (vendor/realme/spartan/dolby),
+# tuned RMX3371 dax-default.xml (profiles 0..6 distinct), LunarisDolby Android 17 priv-app.
+# Never declare dap in <postprocess> so audioserver does not steal Ctrl=yes.
 DOLBY_PATH := device/realme/spartan/dolby
 
 PRODUCT_PACKAGES += \
-    SpartanDolby \
+    LunarisDolby \
+    lunarisdolby-hiddenapi-package-whitelist \
+    privapp-permissions-lunarisdolby \
     android.hidl.manager.spartan.xml \
     hwservicemanager \
     init.spartan.dolby.rc \
@@ -24,7 +27,7 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_COPY_FILES += \
     $(DOLBY_PATH)/audio_effects.xml:$(TARGET_COPY_OUT_ODM)/etc/audio_effects.xml \
-    $(call find-copy-subdir-files,*.xml,vendor/realme/spartan/dolby/etc/,$(TARGET_COPY_OUT_VENDOR)/etc/dolby)
+    vendor/realme/spartan/dolby/etc/dax-default.xml:$(TARGET_COPY_OUT_VENDOR)/etc/dolby/dax-default.xml
 
 PRODUCT_VENDOR_PROPERTIES += \
     ro.vendor.dolby.dax.version=DAX3_3.7.0.8_r1

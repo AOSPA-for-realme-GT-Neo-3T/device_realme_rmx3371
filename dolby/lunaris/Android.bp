@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+prebuilt_etc {
+    name: "privapp-permissions-lunarisdolby",
+    system_ext_specific: true,
+    sub_dir: "permissions",
+    src: "privapp-permissions-lunarisdolby.xml",
+    filename_from_src: true,
+}
+
+prebuilt_etc {
+    name: "lunarisdolby-hiddenapi-package-whitelist",
+    system_ext_specific: true,
+    sub_dir: "sysconfig",
+    src: "lunarisdolby-hiddenapi-package-whitelist.xml",
+    filename_from_src: true,
+}
+
+android_app_import {
+    name: "LunarisDolby",
+    apk: "LunarisDolby.apk",
+    certificate: "platform",
+    dex_preopt: {
+        enabled: false,
+    },
+    privileged: true,
+    system_ext_specific: true,
+    overrides: ["MusicFX"],
+    required: [
+        "lunarisdolby-hiddenapi-package-whitelist",
+        "privapp-permissions-lunarisdolby",
+    ],
+}
